@@ -13,13 +13,15 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/bengobox/ticketing-service/internal/clients"
 	"github.com/bengobox/ticketing-service/internal/platform/access"
 )
 
 // MemberDirectory adds a person to a tenant in auth-api (the S2S member add), which resolves or
-// creates the SSO account by email. auth-api owns identity; ticketing never creates accounts.
+// creates the SSO account by email. auth-api owns identity; ticketing never creates accounts. A
+// refusal the admin can act on is a *clients.MemberRefusedError.
 type MemberDirectory interface {
-	AddMember(ctx context.Context, tenantID uuid.UUID, email string, roles []string) (uuid.UUID, error)
+	AddMember(ctx context.Context, tenantID uuid.UUID, email string, roles []string) (clients.MemberAdd, error)
 }
 
 // Handler serves the caller's ticketing profile, role administration and user administration.

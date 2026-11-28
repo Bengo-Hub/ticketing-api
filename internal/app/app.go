@@ -226,8 +226,15 @@ func New(ctx context.Context) (*App, error) {
 	identityService := identity.NewService(identityRepo, log)
 	identityHandler := identity.NewHandler(identityService, log)
 
-	// auth.user.created and auth.user.updated provision staff ahead of sign-in and refresh agents.
-	authEventHandler := identity.NewAuthEventHandler(rbacService, log)
+	// One plan check (auth-client's EntitlementClient, 60 s cache, open when subscriptions-api
+	// cannot be reached): staff writes in the console and provisioning from auth events need
+	// ticketing in the tenant's plan.
+	entitlements := authclient.NewEntitlementClient(cfg.Subscriptions.URL, cfg.Auth.InternalServiceKey)
+
+	// auth.user.created and auth.user.updated provision staff given ticketing ahead of sign-in and
+	// refresh agents; auth.user.deleted, auth.user.deactivated and a services list without
+	// ticketing deactivate them.
+	authEventHandler := identity.NewAuthEventHandler(rbacService, entitlements, log)
 	if natsConn != nil {
 		if err := authEventHandler.SubscribeToAuthEvents(natsConn); err != nil {
 			log.Warn("failed to subscribe to auth events", zap.Error(err))
@@ -266,8 +273,6 @@ func New(ctx context.Context) (*App, error) {
 	ticketsService.SetSLAService(&slaAdapter{svc: slaService})
 	ticketsService.SetRoutingService(&routingAdapter{svc: routingService})
 	ticketsService.SetSSEBroker(sseBroker)
-	// A resolved ticket gets a single-use CSAT survey link (ticketing.ticket.csat_requested).
-	ticketsService.SetCSAT(tickets.CSATConfig{SurveyURL: cfg.CSAT.SurveyURL, TTL: cfg.CSAT.TokenTTL})
 	// Attachments live in the private R2 bucket (OBJECT_STORAGE_*), or under MEDIA_ROOT locally.
 	if fileStore, storeErr := objectstore.New("ticketing", objectstore.FromEnv()); storeErr != nil {
 		log.Warn("app: object storage not configured, attachment uploads are disabled", zap.Error(storeErr))
@@ -302,6 +307,19 @@ func New(ctx context.Context) (*App, error) {
 		PlatformSlug:    cfg.Channels.PlatformSlug,
 	}
 	settingsHandler := settings.NewHandler(settingsService, supportAddresses.ForwardingAddress, log)
+	// A resolved ticket gets a single-use CSAT survey link (ticketing.ticket.csat_requested) when
+	// the tenant's csat.enabled is on; the link works for its csat.link_valid_days.
+	ticketsService.SetCSAT(tickets.CSATConfig{SurveyURL: cfg.CSAT.SurveyURL, Settings: settingsService})
+	// Help center limits and the article page cache are platform settings, kept in the platform
+	// tenant's settings document and changed by the platform owner only.
+	helpCenterSettings := settings.NewHelpCenter(settings.NewStore(sqlDB), func(ctx context.Context) (uuid.UUID, error) {
+		if id, ok := tenantcache.PublicTenantID(ctx, tenantResolver, cfg.Channels.PlatformSlug); ok {
+			return id, nil
+		}
+		return uuid.Nil, fmt.Errorf("platform tenant %q not found", cfg.Channels.PlatformSlug)
+	}, log)
+	settingsHandler.SetHelpCenter(helpCenterSettings)
+	kbHandler.SetHelpCenter(helpCenterSettings)
 
 	// AI with Vera (sprint 13): marketflow-ai runs the models, subscriptions-api's prepaid AI
 	// credit wallet pays for each call. Ticket creates never wait on it: auto-classify (opt-in,
@@ -319,6 +337,8 @@ func New(ctx context.Context) (*App, error) {
 		Routing:  &routingAdapter{svc: routingService},
 		SSE:      sseBroker,
 		Answers:  aiAnswers,
+		// Each feature's credit price is read from marketflow-ai's output registry (ticketing_<feature>).
+		Prices: clients.NewCreditPriceClient(cfg.AI.URL, cfg.Auth.InternalServiceKey, log),
 	}, log)
 	ticketsService.SetCreatedObserver(aiService)
 	aiHandler := ai.NewHandler(aiService, log)
@@ -382,6 +402,7 @@ func New(ctx context.Context) (*App, error) {
 		// Analytics read only the rollups ticketing-worker fills, plus indexed live counts.
 		AnalyticsHandler: analytics.NewHandler(analytics.NewService(analytics.NewRepository(sqlDB)), tenantResolver, log),
 		CRMLinks:         tickets.NewCRMLinksHandler(ormClient, tenantResolver, cfg.Auth.InternalServiceKey, log),
+		Entitlements:     entitlements,
 	})
 
 	httpServer := &http.Server{

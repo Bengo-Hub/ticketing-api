@@ -5,7 +5,43 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+
+	"github.com/bengobox/ticketing-service/internal/ent"
+	"github.com/bengobox/ticketing-service/internal/ent/ticketcomment"
 )
+
+func (r *EntRepository) ResolutionNote(ctx context.Context, tenantID uuid.UUID, ticketID uuid.UUID, resolverUserID uuid.UUID) (ResolutionNote, error) {
+	var note ResolutionNote
+	replyAuthor := uuid.Nil
+	reply, err := r.client.TicketComment.Query().
+		Where(ticketcomment.TenantID(tenantID), ticketcomment.TicketID(ticketID), ticketcomment.DeletedAtIsNil(),
+			ticketcomment.CommentTypeEQ(ticketcomment.CommentTypePublic),
+			ticketcomment.AuthorTypeEQ(ticketcomment.AuthorTypeAgent)).
+		Order(ent.Desc(ticketcomment.FieldCreatedAt), ent.Desc(ticketcomment.FieldID)).
+		First(ctx)
+	switch {
+	case err == nil:
+		note.Summary = reply.Content
+		if reply.AuthorID != nil {
+			replyAuthor = *reply.AuthorID
+		}
+	case !ent.IsNotFound(err):
+		return note, err
+	}
+	who := resolverUserID
+	if who == uuid.Nil {
+		who = replyAuthor
+	}
+	if who == uuid.Nil {
+		return note, nil
+	}
+	names, err := r.AuthorNames(ctx, tenantID, []uuid.UUID{who})
+	if err != nil {
+		return note, err
+	}
+	note.ResolvedBy = names[who]
+	return note, nil
+}
 
 // The names a page of tickets or comments shows, each resolved in one query per page.
 

@@ -81,6 +81,7 @@ func (f *fakeRepo) UpsertUser(_ context.Context, id Identity) (uuid.UUID, error)
 			if id.Email != "" {
 				u.Email = id.Email
 			}
+			u.Status, u.SyncStatus = UserStatusActive, SyncStatusSynced
 			return u.ID, nil
 		}
 	}
@@ -97,6 +98,25 @@ func (f *fakeRepo) FindUser(_ context.Context, tenantID, authUserID uuid.UUID) (
 		}
 	}
 	return nil, nil
+}
+
+func (f *fakeRepo) UserTenants(_ context.Context, authUserID uuid.UUID) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for _, u := range f.users {
+		if u.AuthServiceUserID == authUserID && !slices.Contains(out, u.TenantID) {
+			out = append(out, u.TenantID)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRepo) DeactivateUser(_ context.Context, tenantID, authUserID uuid.UUID) error {
+	for _, u := range f.users {
+		if u.TenantID == tenantID && u.AuthServiceUserID == authUserID {
+			u.Status, u.SyncStatus = UserStatusInactive, SyncStatusDeactivated
+		}
+	}
+	return nil
 }
 
 func (f *fakeRepo) GetUser(_ context.Context, tenantID, id uuid.UUID) (*User, error) {

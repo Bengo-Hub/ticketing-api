@@ -58,6 +58,20 @@ func (r *EntRepository) TeamExists(ctx context.Context, tenantID uuid.UUID, team
 		Exist(ctx)
 }
 
+func (r *EntRepository) TeamName(ctx context.Context, tenantID uuid.UUID, teamID uuid.UUID) (string, error) {
+	row, err := r.client.Team.Query().
+		Where(team.ID(teamID), team.TenantID(tenantID), team.DeletedAtIsNil()).
+		Select(team.FieldName).
+		Only(ctx)
+	if ent.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return row.Name, nil
+}
+
 // Views
 
 func (r *EntRepository) CreateView(ctx context.Context, tenantID uuid.UUID, v *TicketView) error {

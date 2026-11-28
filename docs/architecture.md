@@ -54,7 +54,7 @@ internal/
     kb/       knowledge base articles
     rbac/     permission catalogue, roles, ticketing users, auth/me
     routing/  routing rules
-    settings/ per-tenant settings document (tenant_settings), GET and PUT /settings/channels and /settings/ai
+    settings/ per-tenant settings document (tenant_settings), GET and PUT /settings/channels, /settings/ai and /settings/csat; the platform help center settings (GET and PUT /platform/settings/help-center, platform owner only)
     sla/      SLA policies, business calendars, deadline calculation, the SLA report
       clock/  business-time arithmetic, Kenyan holidays, policy settings (no internal imports)
     tickets/  tickets, comments, attachments, categories, public and internal routes, CSAT surveys, SSE, outbox
@@ -293,7 +293,8 @@ The AI routes and their shapes are in [ai.md](ai.md). The design in short:
 
 - **Where the model runs.** `internal/clients/vera.go` calls marketflow-ai with the internal service key and `X-Tenant-ID`. Classification uses marketflow-ai's ticket triage route; the other four features use its generic task route (`/api/v1/agent/run`) with ticketing's own instructions, the ticket data as the run's context and no tools. marketflow-ai's guardrails (data fencing, masking of emails and phone numbers, the 0.8 confidence cap on injected tickets) apply to every call, so ticketing adds no screening of its own.
 - **What the model reads.** Only the tenant's own records, loaded under the caller's tenant: the ticket (number, subject, description, status, priority, channel), its newest messages as plain text with caps, and for KB suggestions up to 20 of the tenant's own published articles. Requester contact details are never sent. A suggested reply and a KB draft read the public thread only.
-- **How it is paid.** `internal/modules/ai/meter.go`, for every call: a kept answer for the same request key is returned first; otherwise subscriptions-api's credit check for one AI credit, then the model, then one spend under the key `ticketing:ai:<feature>:<ticket or draft>:<request key>`. A refused check is 402 `ai_credits_exhausted` and the model never runs. A wallet that cannot be read stops the call (fail closed). A failed model call is never charged. The answer is kept in Redis for 24 hours under the tenant and the key, so a retry costs nothing and gets the same answer.
+- **How it is paid.** `internal/modules/ai/meter.go`, for every call: a kept answer for the same request key is returned first; otherwise subscriptions-api's credit check for the feature's price, then the model, then one spend of that price under the key `ticketing:ai:<feature>:<ticket or draft>:<request key>`. A refused check is 402 `ai_credits_exhausted` and the model never runs. A wallet that cannot be read stops the call (fail closed). A failed model call is never charged. The answer is kept in Redis for 24 hours under the tenant and the key, so a retry costs nothing and gets the same answer.
+- **What it costs.** Ticketing holds no AI price. Each feature is priced by marketflow-ai's output registry, the platform's one place for AI prices, under the output `ticketing_<feature>` (`ticketing_classify`, `ticketing_auto_classify`, `ticketing_summary`, `ticketing_reply`, `ticketing_kb_suggestions`, `ticketing_kb_draft`). `internal/modules/ai/pricing.go` reads it through `internal/clients/prices.go` (marketflow-ai `POST /api/v1/internal/credits/forecast`, X-API-Key, nothing spent) and keeps each price for 5 minutes per replica. A registry that cannot be read, an output it does not know, or a price below one credit costs 1 credit, is logged as a warning, and is asked again after a minute.
 - **Exemption.** subscriptions-api answers `exempt` for the platform owner only, and nothing is spent. There is no local exemption check, so the demo tenant pays like any other.
 - **Never blocking.** Ticket create and update never call AI. `tickets.Service` calls its `CreatedObserver` on a goroutine after the create committed, with panics contained; the AI service is that observer and runs auto-classify only when the tenant set `ai.auto_classify`, with a 45 second limit and 4 at a time per pod.
 
@@ -413,6 +414,29 @@ The routes add live figures counted on `tickets`. The open backlog by status, wi
 
 Resolving a ticket whose requester has an email issues a survey in the resolve transaction (`csatTx`, called from `statusTx`, so single changes, bulk updates and macros all issue it): a 54-character token whose SHA-256 goes into ticket metadata `csat` with `issued_at` and `expires_at`, and the `ticketing.ticket.csat_requested` event carrying the link. The public routes `POST /{tenant}/public/csat/check` and `POST /{tenant}/public/csat` find the ticket from the id inside the token and compare hashes. The submit marks the token used with a conditional update (hash matches, not used, not expired) and inserts the `csat_responses` row in the same transaction, and `csat_responses.token_hash` is unique, so a token gives one response even under a race. Resolving again issues a new token that replaces the old one.
 
+Whether a tenant sends surveys and how long the link works are tenant settings (`csat.enabled`, on by default, and `csat.link_valid_days`, 7 by default, 1 to 30), read by `csatTx` for the ticket's tenant. Settings that cannot be read are logged and the survey goes out with the defaults, so a settings read never fails a resolve. A changed validity applies to links issued after the change; a link already sent keeps its `expires_at`.
+
+## Settings
+
+Settings are rows of one JSON document per tenant in `tenant_settings`, made of named sections. Nothing is queried by value, so a new setting is a new key and needs no migration. A write replaces one key and keeps every other key and section in the same statement. Platform settings use the same table under the platform tenant's id (auth-api's id for `INGEST_PLATFORM_SLUG`, resolved once and kept).
+
+| Section and key | Scope | Default | Routes | Read by |
+|---|---|---|---|---|
+| `channels.whatsapp.auto_ticket` | tenant | off | `GET` and `PUT /{tenant}/settings/channels`, `ticketing.settings.manage` | WhatsApp ingest |
+| `channels.email.last_received_at` | tenant, read only | null | returned by `GET /{tenant}/settings/channels` | the forwarding verify step |
+| `ai.auto_classify` | tenant | off | `GET` and `PUT /{tenant}/settings/ai`, `ticketing.settings.manage` | AI auto-classify |
+| `csat.enabled` | tenant | on | `GET` and `PUT /{tenant}/settings/csat`, `ticketing.settings.manage` | `csatTx` on resolve |
+| `csat.link_valid_days` | tenant | 7 (1 to 30) | as above | `csatTx` on resolve |
+| `help_center.article_cache_seconds` | platform | 60 (0 to 3600) | `GET` and `PUT /{tenant}/platform/settings/help-center`, platform owner only; public read `GET /{tenant}/kb/config` | ticketing-ui's help center article page |
+| `help_center.limits.read_per_minute` | platform | 120 (1 to 10000) | as above | public KB list, article and categories |
+| `help_center.limits.suggest_per_minute` | platform | 60 (1 to 10000) | as above | public KB suggestions |
+| `help_center.limits.view_per_minute` | platform | 60 (1 to 10000) | as above | public KB view count |
+| `help_center.limits.vote_per_hour` | platform | 30 (1 to 10000) | as above | public KB votes |
+
+`PUT /settings/csat` takes `{enabled, link_valid_days}` and a field left out keeps its value; a validity outside 1 to 30 is 400. `PUT /platform/settings/help-center` takes `{article_cache_seconds, limits: {read_per_minute, suggest_per_minute, view_per_minute, vote_per_hour}}`, also partial; a value out of bounds is 400 naming the field, and anyone but a platform owner (a tenant superuser or a service key included) gets 403. The public routes read the help center settings from a 30 second in-process cache per replica; a failed read keeps the last good values, the defaults before the first one, so a public route never fails because of its settings.
+
+AI prices are not settings here: they live in marketflow-ai's output registry (see AI with Vera).
+
 ## Health and metrics
 
 | Endpoint | Behaviour |
@@ -466,9 +490,8 @@ CI (`.github/workflows/deploy.yml`) runs `go vet ./...` and `go test -timeout 30
 | `INGEST_PLATFORM_ADDRESS`, `INGEST_PLATFORM_SLUG` | `support@codevertexafrica.com`, `codevertex` | The platform tenant's support mailbox and slug |
 | `INGEST_WHATSAPP_STREAM`, `INGEST_WHATSAPP_SUBJECT` | `notifications`, `notifications.whatsapp.tenant_inbound` | Stream and subject of the tenant inbound WhatsApp event |
 | `INGEST_WHATSAPP_THREAD_WINDOW` | `168h` | How long a WhatsApp conversation stays on one ticket |
-| `CSAT_SURVEY_URL` | `https://ticketing.codevertexafrica.com/support/csat` | Public survey page; the link adds `?tenant=<tenant id>&token=<token>`. Empty sends no surveys |
-| `CSAT_TOKEN_TTL` | `168h` | How long a survey link works |
-| `MARKETFLOW_AI_URL` | `http://marketflow-ai.marketflow.svc.cluster.local:4001` | marketflow-ai (Vera), which runs every AI model call |
+| `CSAT_SURVEY_URL` | `https://ticketing.codevertexafrica.com/support/csat` | Public survey page; the link adds `?tenant=<tenant id>&token=<token>`. Empty sends no surveys. Whether a tenant sends surveys and how long a link works are tenant settings (see Settings) |
+| `MARKETFLOW_AI_URL` | `http://marketflow-ai.marketflow.svc.cluster.local:4001` | marketflow-ai (Vera), which runs every AI model call and prices every AI feature from its output registry |
 | `AI_TIMEOUT` | `30s` | Limit of one AI call; AI calls are never retried |
 | `SUBSCRIPTION_BASE_URL` | `http://subscription-api.subscriptions.svc.cluster.local:4000` | subscriptions-api, owner of the prepaid AI credit wallet |
 | `ANALYTICS_ROLLUP_OVERLAP` | `15m` | Worker only: how far behind its watermark each analytics rollup run re-reads changed tickets (see Analytics rollups); `0` turns the re-read off |

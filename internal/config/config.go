@@ -50,10 +50,10 @@ type SubscriptionsConfig struct {
 }
 
 // CSATConfig is the satisfaction survey sent on resolve. The link is SurveyURL with
-// ?tenant=<tenant id>&token=<token>; an empty SurveyURL sends no surveys.
+// ?tenant=<tenant id>&token=<token>; an empty SurveyURL sends no surveys. Whether a tenant sends
+// surveys and how long a link works are tenant settings (csat section, GET/PUT /settings/csat).
 type CSATConfig struct {
-	SurveyURL string        `envconfig:"CSAT_SURVEY_URL" default:"https://ticketing.codevertexafrica.com/support/csat"`
-	TokenTTL  time.Duration `envconfig:"CSAT_TOKEN_TTL" default:"168h"`
+	SurveyURL string `envconfig:"CSAT_SURVEY_URL" default:"https://ticketing.codevertexafrica.com/support/csat"`
 }
 
 // MarketflowConfig is marketflow-api, the CRM that owns customer identity. The channel ingest links

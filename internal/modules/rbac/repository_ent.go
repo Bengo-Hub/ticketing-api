@@ -3,6 +3,7 @@ package rbac
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -293,10 +294,39 @@ func (r *EntRepository) UpdateAgentContact(ctx context.Context, tenantID, authUs
 
 var agentRank = map[string]int{"agent": 1, "supervisor": 2, "admin": 3}
 
+func (r *EntRepository) UserTenants(ctx context.Context, authUserID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.client.TicketingUser.Query().
+		Where(ticketinguser.AuthServiceUserID(authUserID)).
+		Select(ticketinguser.FieldTenantID).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, 0, len(rows))
+	for _, u := range rows {
+		if !slices.Contains(out, u.TenantID) {
+			out = append(out, u.TenantID)
+		}
+	}
+	return out, nil
+}
+
+func (r *EntRepository) DeactivateUser(ctx context.Context, tenantID, authUserID uuid.UUID) error {
+	_, err := r.client.TicketingUser.Update().
+		Where(ticketinguser.TenantID(tenantID), ticketinguser.AuthServiceUserID(authUserID)).
+		SetSyncStatus(SyncStatusDeactivated).SetLastSyncAt(time.Now()).
+		Save(ctx)
+	return err
+}
+
 func toUser(u *ent.TicketingUser) *User {
+	status := UserStatusActive
+	if u.SyncStatus == SyncStatusDeactivated {
+		status = UserStatusInactive
+	}
 	return &User{
 		ID: u.ID, TenantID: u.TenantID, AuthServiceUserID: u.AuthServiceUserID,
-		Email: u.Email, Name: u.Name, Status: UserStatusActive, SyncStatus: u.SyncStatus,
+		Email: u.Email, Name: u.Name, Status: status, SyncStatus: u.SyncStatus,
 		LastSyncAt: u.LastSyncAt, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
 	}
 }

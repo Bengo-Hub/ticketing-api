@@ -174,7 +174,7 @@ Read `first_response_sla`, `resolution_sla` and the two average times from each 
 
 ## CSAT survey
 
-Resolving a ticket whose requester has an email issues a survey token. The token is 54 characters (the ticket id and 24 random bytes, base64url). Only its SHA-256 is stored, in ticket metadata `csat` (`token_hash`, `issued_at`, `expires_at`, and `used_at` once answered). The token goes to the customer in `ticketing.ticket.csat_requested` and works for `CSAT_TOKEN_TTL` (default 7 days). Resolving the ticket again issues a new token that replaces the old one. WhatsApp-only tickets get no survey; WhatsApp surveys are off by owner decision.
+Resolving a ticket whose requester has an email issues a survey token. The token is 54 characters (the ticket id and 24 random bytes, base64url). Only its SHA-256 is stored, in ticket metadata `csat` (`token_hash`, `issued_at`, `expires_at`, and `used_at` once answered). The token goes to the customer in `ticketing.ticket.csat_requested` and works for the tenant's `csat.link_valid_days` (default 7 days, 1 to 30, `GET` and `PUT /{tenant}/settings/csat`). A tenant that turned `csat.enabled` off gets no token and no event. Resolving the ticket again issues a new token that replaces the old one. WhatsApp-only tickets get no survey; WhatsApp surveys are off by owner decision.
 
 The link is `CSAT_SURVEY_URL?tenant=<tenant id>&token=<token>` (default `https://ticketing.codevertexafrica.com/support/csat`). The survey page calls the two public routes below with the tenant id from the link as `{tenant}`; a public route accepts a tenant UUID as well as a slug. Both take no sign-in and are rate limited to 20 calls an hour per IP.
 

@@ -2,11 +2,14 @@ package tickets
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
+
+	"github.com/bengobox/ticketing-service/internal/platform/access"
 )
 
 // fakeRepo keeps one tenant's tickets in memory; methods the tests do not reach panic (nil embed).
@@ -15,6 +18,14 @@ type fakeRepo struct {
 	tickets map[uuid.UUID]*Ticket
 	agents  map[uuid.UUID]string
 	pub     *fakePublisher
+	// note is what ResolutionNote answers; resolver records the resolver it was asked about.
+	note     ResolutionNote
+	resolver uuid.UUID
+}
+
+func (r *fakeRepo) ResolutionNote(_ context.Context, _, _ uuid.UUID, resolver uuid.UUID) (ResolutionNote, error) {
+	r.resolver = resolver
+	return r.note, nil
 }
 
 func newFakeRepo() *fakeRepo {
@@ -202,6 +213,62 @@ func TestStatusEventsCarryTheRequester(t *testing.T) {
 	}
 	// Resolving does not also publish a status_changed.
 	pub.only(t, "ticket.status_changed")
+	// Without a reply or a resolver the summary and the name are present and empty.
+	if resolved["resolution_summary"] != "" || resolved["resolved_by"] != "" {
+		t.Errorf("empty resolution note: summary %q, resolved_by %q", resolved["resolution_summary"], resolved["resolved_by"])
+	}
+}
+
+// ticket.resolved carries the last public agent reply as plain text and the resolver's name; the
+// resolver is the signed-in caller, and a service key or a worker asks for the reply's author.
+func TestResolvedCarriesTheResolutionNote(t *testing.T) {
+	s, repo, pub := newTestService()
+	tenant, agentUser := uuid.New(), uuid.New()
+	repo.note = ResolutionNote{Summary: "<p>We <strong>replaced</strong> the toner.</p>", ResolvedBy: " Wanjiru "}
+	ctx := access.With(context.Background(), &access.Access{TenantID: tenant, AuthUserID: agentUser})
+	ticket, err := s.CreateTicket(ctx, &CreateTicketRequest{TenantID: tenant, Subject: "S", Description: "D", RequesterEmail: "guest@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A new ticket is opened before it can be resolved (allowed transitions).
+	if err := s.UpdateTicketStatus(ctx, tenant, ticket.ID, StatusOpen); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateTicketStatus(ctx, tenant, ticket.ID, StatusResolved); err != nil {
+		t.Fatal(err)
+	}
+	got := pub.only(t, "ticket.resolved")
+	wantKeys(t, "resolved", got, map[string]any{"resolution_summary": "We replaced the toner.", "resolved_by": "Wanjiru"})
+	if repo.resolver != agentUser {
+		t.Errorf("resolver asked about = %s, want the caller %s", repo.resolver, agentUser)
+	}
+
+	// A service key has no user of its own: the reply's author names the resolve.
+	s2, repo2, _ := newTestService()
+	svcCtx := access.With(context.Background(), &access.Access{TenantID: tenant, IsService: true, AuthUserID: uuid.New()})
+	t2, err := s2.CreateTicket(svcCtx, &CreateTicketRequest{TenantID: tenant, Subject: "S", Description: "D"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s2.UpdateTicketStatus(svcCtx, tenant, t2.ID, StatusOpen); err != nil {
+		t.Fatal(err)
+	}
+	if err := s2.UpdateTicketStatus(svcCtx, tenant, t2.ID, StatusResolved); err != nil {
+		t.Fatal(err)
+	}
+	if repo2.resolver != uuid.Nil {
+		t.Errorf("a service key resolve asked about resolver %s, want none", repo2.resolver)
+	}
+}
+
+func TestTicketResolvedPayloadCutsTheSummary(t *testing.T) {
+	tk := &Ticket{ID: uuid.New(), TicketNumber: "TKT-3", Subject: "S", Status: StatusOpen, Metadata: map[string]any{}}
+	long := strings.Repeat("word ", 300)
+	got := TicketResolvedPayload(tk, StatusOpen, time.Now(), ResolutionNote{Summary: long})
+	summary, _ := got["resolution_summary"].(string)
+	if n := len([]rune(summary)); n > eventExcerptLen || !strings.HasSuffix(summary, "...") {
+		t.Errorf("summary of %d runes, want at most %d ending in ...", n, eventExcerptLen)
+	}
 }
 
 // Only a public agent reply produces ticket.comment_added, with the agent's email.

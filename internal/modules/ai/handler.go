@@ -51,7 +51,7 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 
 // Classify suggests a category, priority and team for a draft ticket.
 // @Summary      AI classify a draft ticket
-// @Description  marketflow-ai classifies the draft; the label is matched to the tenant's categories and the team comes from its routing rules. Spends one AI credit (none for the platform owner). Send Idempotency-Key to make a retry free.
+// @Description  marketflow-ai classifies the draft; the label is matched to the tenant's categories and the team comes from its routing rules. Spends the feature's AI credit price from marketflow-ai's registry (none for the platform owner). Send Idempotency-Key to make a retry free.
 // @Tags         ai
 // @Accept       json
 // @Produce      json
@@ -83,7 +83,7 @@ func (h *Handler) Classify(w http.ResponseWriter, r *http.Request) {
 
 // Summarize summarizes a ticket's thread for the agent.
 // @Summary      AI summary of a ticket thread
-// @Description  Internal notes are included (staff only). Spends one AI credit.
+// @Description  Internal notes are included (staff only). Spends the feature's AI credit price from marketflow-ai's registry.
 // @Tags         ai
 // @Produce      json
 // @Param        tenant path string true "Tenant slug"
@@ -110,7 +110,7 @@ func (h *Handler) Summarize(w http.ResponseWriter, r *http.Request) {
 
 // SuggestReply drafts a reply for the agent to edit. Nothing is sent.
 // @Summary      AI suggested reply
-// @Description  A draft reply to the customer's latest public message. It is only returned; the agent edits it and posts it as a comment. Spends one AI credit.
+// @Description  A draft reply to the customer's latest public message. It is only returned; the agent edits it and posts it as a comment. Spends the feature's AI credit price from marketflow-ai's registry.
 // @Tags         ai
 // @Produce      json
 // @Param        tenant path string true "Tenant slug"
@@ -137,7 +137,7 @@ func (h *Handler) SuggestReply(w http.ResponseWriter, r *http.Request) {
 
 // SuggestArticles ranks the tenant's own published articles for a ticket.
 // @Summary      AI knowledge base suggestions
-// @Description  Up to 5 of the tenant's published articles, best first. With no published article the list is empty and nothing is spent; otherwise one AI credit.
+// @Description  Up to 5 of the tenant's published articles, best first. With no published article the list is empty and nothing is spent; otherwise the feature's AI credit price from marketflow-ai's registry.
 // @Tags         ai
 // @Produce      json
 // @Param        tenant path string true "Tenant slug"
@@ -164,7 +164,7 @@ func (h *Handler) SuggestArticles(w http.ResponseWriter, r *http.Request) {
 
 // DraftArticle saves a draft article written from a resolved ticket.
 // @Summary      AI article draft from a resolved ticket
-// @Description  Saved as a private draft (status draft, is_public false), never published. The ticket must be resolved or closed. Spends one AI credit.
+// @Description  Saved as a private draft (status draft, is_public false), never published. The ticket must be resolved or closed. Spends the feature's AI credit price from marketflow-ai's registry.
 // @Tags         ai
 // @Produce      json
 // @Param        tenant path string true "Tenant slug"

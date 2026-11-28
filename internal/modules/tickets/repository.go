@@ -78,6 +78,13 @@ type Repository interface {
 	// TeamAlertEmails returns who hears about a team's SLA alerts: its active supervisors and
 	// admins, or all its active agents when it has none, at most 20.
 	TeamAlertEmails(ctx context.Context, tenantID uuid.UUID, teamID uuid.UUID) ([]string, error)
+	// TeamName returns the name of the tenant's team, or "" when the team does not exist.
+	TeamName(ctx context.Context, tenantID uuid.UUID, teamID uuid.UUID) (string, error)
+	// ResolutionNote reads what the resolved email tells the requester: the content of the
+	// newest public agent reply, and the display name of resolverUserID (the auth-api user who
+	// resolved the ticket). With resolverUserID uuid.Nil (a system resolve) the name is that
+	// reply's author's. Either part is empty when unknown.
+	ResolutionNote(ctx context.Context, tenantID uuid.UUID, ticketID uuid.UUID, resolverUserID uuid.UUID) (ResolutionNote, error)
 
 	// Saved views
 	CreateView(ctx context.Context, tenantID uuid.UUID, v *TicketView) error

@@ -5,6 +5,9 @@ import (
 
 	"github.com/Bengo-Hub/httpware/richtext"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
+
+	"github.com/bengobox/ticketing-service/internal/platform/access"
 )
 
 // The steps below run inside Repository.InTx. Single changes, bulk updates and macros share them,
@@ -41,7 +44,7 @@ func (s *Service) statusTx(ctx context.Context, repo Repository, out *Outbox, te
 			return from, err
 		}
 	}
-	out.Ticket(EventTicketResolved, TicketResolvedPayload(ticket, from, now))
+	out.Ticket(EventTicketResolved, TicketResolvedPayload(ticket, from, now, s.resolutionNote(ctx, repo, tenantID, ticketID)))
 	// CSAT survey (Sprint 12): a single-use token in the same transaction as the resolve.
 	if err := s.csatTx(ctx, repo, out, ticket, now); err != nil {
 		return from, err
@@ -50,6 +53,24 @@ func (s *Service) statusTx(ctx context.Context, repo Repository, out *Outbox, te
 		out.CRMActivity(crmActivity(ticket, "ticket_resolved"))
 	}
 	return from, nil
+}
+
+// resolutionNote reads the resolved email's summary and resolver. The resolver is the signed-in
+// caller of the request; a resolve with no user behind it (a service key, a worker) names the
+// author of the last public agent reply. A failed read only leaves the note empty: the resolve and
+// its email still go out.
+func (s *Service) resolutionNote(ctx context.Context, repo Repository, tenantID, ticketID uuid.UUID) ResolutionNote {
+	resolver := uuid.Nil
+	if a := access.From(ctx); a != nil && !a.IsService {
+		resolver = a.AuthUserID
+	}
+	note, err := repo.ResolutionNote(ctx, tenantID, ticketID, resolver)
+	if err != nil {
+		s.logger.Warn("resolution note unavailable, the resolved email goes without it",
+			zap.String("ticket_id", ticketID.String()), zap.Error(err))
+		return ResolutionNote{}
+	}
+	return note
 }
 
 // checkAssignees refuses an agent or team that does not belong to the tenant.

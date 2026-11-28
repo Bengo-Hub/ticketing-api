@@ -37,6 +37,29 @@ func RequireAnyPermission(codes ...string) func(http.Handler) http.Handler {
 	}
 }
 
+// RequirePlatformOwner allows only a platform owner, for settings that apply to every tenant.
+// Unlike RequirePermission it does not let a tenant superuser or a service key through: Bypass is
+// not enough, the token must be a platform owner's.
+func RequirePlatformOwner() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			a := From(r.Context())
+			if a == nil {
+				WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized", "code": "unauthorized"})
+				return
+			}
+			if !a.IsPlatformOwner {
+				WriteJSON(w, http.StatusForbidden, map[string]string{
+					"error": "only the platform owner can change platform settings",
+					"code":  "forbidden",
+				})
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // OutletContext stores the optional X-Outlet-ID header in the request context. A request without
 // it continues unchanged; outlet scoping is optional.
 func OutletContext(next http.Handler) http.Handler {

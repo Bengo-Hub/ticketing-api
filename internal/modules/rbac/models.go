@@ -216,9 +216,21 @@ type Identity struct {
 	GlobalRoles []string
 }
 
-// UserStatusActive is the status of every ticketing user: a row exists only for a member of the
-// tenant, and auth-api owns suspension and removal.
-const UserStatusActive = "active"
+// User statuses. A row exists only for a member of the tenant and auth-api owns suspension and
+// removal: a user is inactive after auth-api deleted or deactivated the account or stopped them
+// using ticketing (auth.user.deleted, auth.user.deactivated, or an auth.user event whose services
+// list leaves ticketing out), and active again after their next sign-in.
+const (
+	UserStatusActive   = "active"
+	UserStatusInactive = "inactive"
+)
+
+// Sync statuses of a ticketing user row. sync_status carries the deactivation, so the user status
+// needs no column of its own.
+const (
+	SyncStatusSynced      = "synced"
+	SyncStatusDeactivated = "deactivated"
+)
 
 // User is a ticketing user row, in treasury-api's user shape plus the display name.
 type User struct {

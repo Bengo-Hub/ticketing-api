@@ -176,6 +176,37 @@ func (s *Service) FindUser(ctx context.Context, tenantID, authUserID uuid.UUID) 
 	return s.repo.FindUser(ctx, tenantID, authUserID)
 }
 
+// UserTenants lists the tenants that hold a ticketing user for the auth-api user.
+func (s *Service) UserTenants(ctx context.Context, authUserID uuid.UUID) ([]uuid.UUID, error) {
+	return s.repo.UserTenants(ctx, authUserID)
+}
+
+// DeactivateMember takes a person out of the tenant's desk after auth-api deleted or deactivated
+// their account, or stopped them using ticketing: the agent profile goes inactive (so assignment
+// lists drop them; their tickets stay for reassignment) and the ticketing user is marked
+// deactivated. Roles are kept, so a person auth-api lets back in gets the same access on their
+// next sign-in, which marks the user synced and reactivates a staff agent profile. It reports
+// false when ticketing never knew the person in this tenant.
+func (s *Service) DeactivateMember(ctx context.Context, tenantID, authUserID uuid.UUID) (bool, error) {
+	u, err := s.repo.FindUser(ctx, tenantID, authUserID)
+	if err != nil {
+		return false, err
+	}
+	if err := s.repo.DeactivateAgent(ctx, tenantID, authUserID); err != nil {
+		return false, fmt.Errorf("deactivate agent profile: %w", err)
+	}
+	if u == nil {
+		return false, nil
+	}
+	if err := s.repo.DeactivateUser(ctx, tenantID, authUserID); err != nil {
+		return false, fmt.Errorf("deactivate ticketing user: %w", err)
+	}
+	key := userKey(tenantID, authUserID)
+	s.synced.Delete(key)
+	s.grants.Delete(key)
+	return true, nil
+}
+
 // forgetGrants drops this pod's cached grants after a role or assignment changed. Other pods
 // catch up within grantsTTL.
 func (s *Service) forgetGrants() { s.grants.Purge() }

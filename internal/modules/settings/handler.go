@@ -16,13 +16,18 @@ type Handler struct {
 	service *Service
 	// forwardingAddress is the address the tenant forwards its support mail to.
 	forwardingAddress func(slug string) string
-	logger            *zap.Logger
+	// helpCenter is the platform help center settings; nil leaves its routes unmounted.
+	helpCenter *HelpCenter
+	logger     *zap.Logger
 }
 
 // NewHandler creates the settings handler. forwardingAddress may be nil (no email intake).
 func NewHandler(service *Service, forwardingAddress func(slug string) string, logger *zap.Logger) *Handler {
 	return &Handler{service: service, forwardingAddress: forwardingAddress, logger: logger.Named("settings-handler")}
 }
+
+// SetHelpCenter mounts the platform owner's help center settings routes.
+func (h *Handler) SetHelpCenter(hc *HelpCenter) { h.helpCenter = hc }
 
 // RegisterRoutes mounts the settings routes on the protected tenant router.
 func (h *Handler) RegisterRoutes(r chi.Router) {
@@ -34,6 +39,11 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 		c.With(access.RequirePermission("ticketing.settings.manage")).Get("/", h.GetAI)
 		c.With(access.RequirePermission("ticketing.settings.manage")).Put("/", h.PutAI)
 	})
+	r.Route("/settings/csat", func(c chi.Router) {
+		c.With(access.RequirePermission("ticketing.settings.manage")).Get("/", h.GetCSAT)
+		c.With(access.RequirePermission("ticketing.settings.manage")).Put("/", h.PutCSAT)
+	})
+	h.registerPlatformRoutes(r)
 }
 
 // channelsView is the stored settings plus the email intake address, which is derived, never stored.

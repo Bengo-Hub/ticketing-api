@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
 // CSAT surveys. Resolving a ticket whose requester has an email issues a single-use survey token:
@@ -31,7 +32,9 @@ const EventTicketCSATRequested = "ticket.csat_requested"
 // {token_hash, issued_at, expires_at[, used_at]}.
 const MetaCSAT = "csat"
 
-// DefaultCSATTokenTTL is how long a survey link works.
+// DefaultCSATTokenTTL is how long a survey link works when the tenant's csat settings cannot be
+// read. It matches the settings default (settings.DefaultCSATLinkDays); the tenant's own value
+// always wins when it is readable.
 const DefaultCSATTokenTTL = 7 * 24 * time.Hour
 
 // MaxCSATCommentRunes bounds the optional comment.
@@ -47,21 +50,44 @@ var (
 	ErrCSATComment      = errors.New("tickets: comment is too long")
 )
 
-// CSATConfig sets the survey link and how long it works.
+// CSATSettings reads a tenant's survey settings: whether surveys are on and how long a link works
+// (settings.Service, the csat section of the tenant settings, which tenant admins change).
+type CSATSettings interface {
+	CSATPolicy(ctx context.Context, tenantID uuid.UUID) (enabled bool, ttl time.Duration, err error)
+}
+
+// CSATConfig sets where the survey page is and where each tenant's survey settings are read.
 type CSATConfig struct {
 	// SurveyURL is the public survey page; the link adds ?tenant=<tenant id>&token=<token>.
 	// Empty sends no surveys.
 	SurveyURL string
-	// TTL is how long a link works; zero is DefaultCSATTokenTTL.
-	TTL time.Duration
+	// Settings is the tenant's on or off switch and link validity. Nil means on with
+	// DefaultCSATTokenTTL for every tenant.
+	Settings CSATSettings
 }
 
 // SetCSAT wires the survey settings. Without a survey URL no survey is issued on resolve.
 func (s *Service) SetCSAT(c CSATConfig) {
-	if c.TTL <= 0 {
-		c.TTL = DefaultCSATTokenTTL
-	}
 	s.csat = c
+}
+
+// csatPolicy is the tenant's survey switch and link validity. Settings that cannot be read are
+// logged and fall back to the defaults (on, DefaultCSATTokenTTL), so a settings read never fails a
+// resolve.
+func (s *Service) csatPolicy(ctx context.Context, tenantID uuid.UUID) (bool, time.Duration) {
+	if s.csat.Settings == nil {
+		return true, DefaultCSATTokenTTL
+	}
+	enabled, ttl, err := s.csat.Settings.CSATPolicy(ctx, tenantID)
+	if err != nil {
+		s.logger.Warn("csat settings not read, using the defaults",
+			zap.String("tenant_id", tenantID.String()), zap.Error(err))
+		return true, DefaultCSATTokenTTL
+	}
+	if ttl <= 0 {
+		ttl = DefaultCSATTokenTTL
+	}
+	return enabled, ttl
 }
 
 // CSATResponse is one stored rating.
@@ -167,9 +193,15 @@ func csatSurveyLink(base string, tenantID uuid.UUID, token string) string {
 // csatTx issues the survey for a ticket being resolved: a new token whose hash replaces any
 // earlier one in metadata, and the ticketing.ticket.csat_requested event carrying the link. A
 // ticket with no requester email gets no survey (surveys go by email only), and nothing is
-// issued while no survey URL is configured. It runs inside the resolve transaction (statusTx).
+// issued while no survey URL is configured or while the tenant turned surveys off (csat.enabled).
+// The link works for the tenant's csat.link_valid_days. It runs inside the resolve transaction
+// (statusTx).
 func (s *Service) csatTx(ctx context.Context, repo Repository, out *Outbox, t *Ticket, resolvedAt time.Time) error {
 	if s.csat.SurveyURL == "" || RequesterOf(t).Email == "" {
+		return nil
+	}
+	enabled, ttl := s.csatPolicy(ctx, t.TenantID)
+	if !enabled {
 		return nil
 	}
 	token, hash, err := newCSATToken(t.ID)
@@ -177,7 +209,7 @@ func (s *Service) csatTx(ctx context.Context, repo Repository, out *Outbox, t *T
 		return err
 	}
 	issued := resolvedAt.UTC().Truncate(time.Second)
-	expires := issued.Add(s.csat.TTL)
+	expires := issued.Add(ttl)
 	state := map[string]any{
 		"token_hash": hash,
 		"issued_at":  issued.Format(time.RFC3339),

@@ -293,11 +293,23 @@ func TicketStatusChangedPayload(t *Ticket, from, to TicketStatus) map[string]any
 	return p
 }
 
-// TicketResolvedPayload is ticketing.ticket.resolved, now carrying the requester's contact so
-// "your ticket is resolved" reaches the customer, not the tenant's mailbox.
-func TicketResolvedPayload(t *Ticket, from TicketStatus, resolvedAt time.Time) map[string]any {
+// ResolutionNote is what the resolved email tells the requester: Summary is the newest public
+// agent reply (raw content, cut to a plain text excerpt on the event) and ResolvedBy the name of
+// whoever resolved the ticket. Either is empty when unknown.
+type ResolutionNote struct {
+	Summary    string
+	ResolvedBy string
+}
+
+// TicketResolvedPayload is ticketing.ticket.resolved, carrying the requester's contact so "your
+// ticket is resolved" reaches the customer, not the tenant's mailbox, plus resolution_summary
+// (the last public agent reply as a plain text excerpt) and resolved_by (a name). Both keys are
+// always present and empty when unknown.
+func TicketResolvedPayload(t *Ticket, from TicketStatus, resolvedAt time.Time, note ResolutionNote) map[string]any {
 	p := TicketStatusChangedPayload(t, from, StatusResolved)
 	p["resolved_at"] = resolvedAt.UTC().Format(time.RFC3339)
+	p["resolution_summary"] = excerpt(note.Summary, eventExcerptLen)
+	p["resolved_by"] = strings.TrimSpace(note.ResolvedBy)
 	return p
 }
 

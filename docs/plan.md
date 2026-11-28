@@ -59,7 +59,7 @@ The features the leaders share make up the baseline:
 
 - WhatsApp is the first channel, not an add-on, through notifications-api, which the fleet already uses.
 - Pricing is in KES with no per-feature add-ons. Ticketing is part of the existing subscription plans, gated only through entitlements, and core ticket work is never plan-gated.
-- AI (Vera through marketflow-ai) is billed only from the existing prepaid AI credit wallet, one credit per AI call and none for a call that failed, with no per-resolution metering. Built in sprint 13 ([ai.md](ai.md)).
+- AI (Vera through marketflow-ai) is billed only from the existing prepaid AI credit wallet, at each feature's price from marketflow-ai's central output registry and nothing for a call that failed, with no per-resolution metering. Built in sprint 13 ([ai.md](ai.md)); prices read from the registry since 2026-11-17.
 - The customer is the marketflow contact. Ticketing stores no PII copy, so tickets link to POS orders, ordering orders, projects QA and treasury invoices across the platform.
 - The agent UI works offline, the PWA is mobile-first, and it is in English and Swahili.
 
@@ -104,7 +104,7 @@ The features the leaders share make up the baseline:
 | [11](sprints/sprint-11-channels.md) | Channels | Live (a67e2e6, 065c0da, f10e12a); email intake live 2026-11-17 | The CRM link for Convert to ticket is written, not deployed. WhatsApp replies stay email-only by owner decision |
 | [12](sprints/sprint-12-analytics-csat.md) | Analytics and CSAT | Live (1c9f8fb); 200k benchmark under 128 ms p95 | The rollup overlap re-read for late commits is written, not deployed |
 | [13](sprints/sprint-13-ai-vera.md) | AI with Vera | Live (359150e) | |
-| [14](sprints/sprint-14-user-management.md) | User management and role administration (treasury port) | Live (cfbac20) | Member-add response handling (see known issues) |
+| [14](sprints/sprint-14-user-management.md) | User management and role administration (treasury port) | Live (cfbac20) | Member-add response handling is written 2026-11-17, not deployed |
 
 The integration review ran on 2026-11-17; its findings are in the known issues below. The Postgres repository tests and the Playwright tests for the five Fix requirements are written and run in the next build batch.
 
@@ -113,13 +113,16 @@ The integration review ran on 2026-11-17; its findings are in the known issues b
 | Item | Repo | Where it is fixed |
 |---|---|---|
 | GitHub reports Dependabot alerts on ticketing-ui (28 open on 2026-11-17: next, postcss, zod and transitive) | UI | Bumps and pnpm overrides written 2026-11-17, ship in the next build batch |
-| Plan entitlement: writes are not gated on the tenant's plan including ticketing (any active plan can write) | API | Owner decision 2026-11-17: gate writes on the ticketing service, codevertex exempt, reads open. Queued |
-| Agent alert emails (assigned, breach, mention, warning, escalation) link to the tenant website instead of the console | notifications-api | Queued: build the link from the ticketing service URL and slug |
-| auth user events: the `services` relevance and revoke are ignored, and `auth.user.deleted` and `auth.user.deactivated` are not consumed | API | Queued |
-| S2S member add: 202 invited is answered as created, and 409 or 422 become a generic 500 | API | Queued |
-| Escalation and resolved notices read `team_name`, `reason`, `resolution_summary` and `resolved_by`, which the payloads do not carry | API or notifications-api | Queued |
+| Plan entitlement: writes were not gated on the tenant's plan including ticketing (any active plan could write) | API | Fixed 2026-11-17, written, not deployed (owner decision 2026-11-17). Staff writes in the console (JWT or tenant API key on the protected routes) need ticketing in the plan and are refused with auth-client's standard 403 `service_not_subscribed` body, which the UI shows as the upgrade toast. Reads stay open, collision presence counts as a read, and codevertex and every gating-exempt tenant pass. The S2S create, the email and WhatsApp intake and the public portal are not gated. `internal/platform/entitlement` |
+| Agent alert emails (assigned, breach, mention, warning, escalation) linked to the tenant website instead of the console | notifications-api | Fixed 2026-11-17, written, not deployed: the link is the tenant's ticketing service URL plus `/<slug>/tickets/<id>`, built with `ticketing.TicketURL` |
+| auth user events: the `services` relevance and revoke were ignored, and `auth.user.deleted` and `auth.user.deactivated` were not consumed | API | Fixed 2026-11-17, written, not deployed: shared-events `UserRelevance{Service: "ticketing"}` decides who is provisioned, a revoke or a deleted or deactivated account deactivates the agent profile and the ticketing user ([integrations.md](integrations.md#auth-api)) |
+| S2S member add: 202 invited was answered as created, and 409 or 422 became a generic 500 | API | Fixed 2026-11-17, written, not deployed: 202 `{status: "invited"}`, and auth-api's 409 `invitation_pending` or `member_inactive` and 422 `role_not_allowed` pass through with their reason |
+| Escalation and resolved notices read `team_name`, `reason`, `resolution_summary` and `resolved_by`, which the payloads did not carry | API | Fixed 2026-11-17, written, not deployed: `ticketing.ticket.escalated` carries `team_name` and `reason`, `ticketing.ticket.resolved` carries `resolution_summary` and `resolved_by` |
+| Settings held in code or env: the CSAT link validity (`CSAT_TOKEN_TTL`), the AI price of one credit per call, the help center article cache (60 seconds) and the public KB limits | API and UI | Moved 2026-11-17 by owner decision, written, not deployed. CSAT is a tenant setting (`csat.enabled`, `csat.link_valid_days`, `GET` and `PUT /{tenant}/settings/csat`) and `CSAT_TOKEN_TTL` is gone. The help center cache and KB limits are platform settings (`help_center`, `GET` and `PUT /{tenant}/platform/settings/help-center`, platform owner only, public `GET /{tenant}/kb/config`). AI prices are read from marketflow-ai's output registry ([architecture.md](architecture.md#settings)) |
+| marketflow-ai's output registry has no ticketing outputs yet, so every ticketing AI call costs the logged fallback of 1 credit | marketflow-ai | Open: add `ticketing_classify`, `ticketing_auto_classify`, `ticketing_summary`, `ticketing_reply`, `ticketing_kb_suggestions` and `ticketing_kb_draft` to the registry defaults or to the platform setting `ai_registry/outputs`; a price-only S2S read would save the forecast route's balance lookup |
+| The email and WhatsApp intake consumers create tickets for a tenant whatever its plan | API | By owner decision 2026-11-17: intake and the S2S create are not gated, only the tenant's own staff writes are |
 | hadia-api's KB client decodes PascalCase and offset pages; since 359150e the KB answers snake_case | hadia-api | Fix in progress 2026-11-17, ships with the next ticketing deploy |
-| Help-center article views share the UI server's per-IP rate bucket | UI and API | Fix in progress 2026-11-17 |
+| Help-center article views share the UI server's per-IP rate bucket | UI and API | Fix in progress 2026-11-17; the limits and the article cache time are platform settings since 2026-11-17 |
 | Ingress CORS refused X-Tenant-Slug, X-Ticket-Access-Token and Idempotency-Key | devops-k8s | Fixed 2026-11-17 (1b0fd39f5) |
 | No service worker ships in production: next-pwa runs only under webpack and the Docker build uses Turbopack | UI | UI sprint 8, app shell and offline |
 | The public support pages still use native form fields and a plain textarea | UI | UI sprint 8 |

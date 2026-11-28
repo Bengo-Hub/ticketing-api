@@ -18,7 +18,8 @@ const keyAutoClassify = "auto_classify"
 
 // AISettings are a tenant's AI settings.
 type AISettings struct {
-	// AutoClassify classifies every new ticket after it is saved, spending one AI credit each.
+	// AutoClassify classifies every new ticket after it is saved, spending the auto_classify AI
+	// credit price (marketflow-ai's registry) each.
 	// Off by default, so no tenant spends credits it did not choose to.
 	AutoClassify bool `json:"auto_classify"`
 }
@@ -69,7 +70,7 @@ func (h *Handler) GetAI(w http.ResponseWriter, r *http.Request) {
 
 // PutAI saves the tenant's AI settings.
 // @Summary      Save AI settings
-// @Description  Turns auto-classify of new tickets on or off. Each auto-classified ticket spends one AI credit.
+// @Description  Turns auto-classify of new tickets on or off. Each auto-classified ticket spends the auto_classify AI credit price from marketflow-ai's registry.
 // @Tags         settings
 // @Accept       json
 // @Produce      json

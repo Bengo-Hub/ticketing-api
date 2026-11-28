@@ -14,21 +14,26 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/bengobox/ticketing-service/internal/clients"
 	"github.com/bengobox/ticketing-service/internal/platform/access"
 )
 
 // fakeMembers stands in for auth-api's S2S member add.
 type fakeMembers struct {
-	userID uuid.UUID
-	roles  []string
-	calls  int
-	err    error
+	userID  uuid.UUID
+	invited bool
+	roles   []string
+	calls   int
+	err     error
 }
 
-func (f *fakeMembers) AddMember(_ context.Context, _ uuid.UUID, _ string, roles []string) (uuid.UUID, error) {
+func (f *fakeMembers) AddMember(_ context.Context, _ uuid.UUID, _ string, roles []string) (clients.MemberAdd, error) {
 	f.calls++
 	f.roles = roles
-	return f.userID, f.err
+	if f.err != nil {
+		return clients.MemberAdd{}, f.err
+	}
+	return clients.MemberAdd{UserID: f.userID, Invited: f.invited, Message: "They join once they accept."}, nil
 }
 
 type adminFixture struct {
@@ -263,6 +268,41 @@ func TestCreateUser(t *testing.T) {
 	f.members.err = errors.New("auth-api down")
 	if rec := f.do(admin, http.MethodPost, "/ticketing/users", map[string]any{"email": "c@acme.co.ke"}); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("auth-api failure: %d", rec.Code)
+	}
+}
+
+// An existing account is invited (202, no ticketing user yet) and auth-api's refusals reach the
+// admin with their status and reason.
+func TestCreateUserInvitedAndRefused(t *testing.T) {
+	f := newAdminFixture()
+	admin := f.caller(t, []string{"admin"})
+
+	f.members.invited = true
+	rec := f.do(admin, http.MethodPost, "/ticketing/users", map[string]any{"email": "known@acme.co.ke"})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("invited: %d %s", rec.Code, rec.Body)
+	}
+	var body map[string]any
+	decode(t, rec, &body)
+	if body["status"] != "invited" || body["created"] != false || body["auth_user_id"] != f.members.userID.String() || body["message"] == "" {
+		t.Errorf("invited body %v", body)
+	}
+	if u, _ := f.repo.FindUser(context.Background(), f.tenant, f.members.userID); u != nil {
+		t.Error("an invited person must not be recorded before they accept")
+	}
+
+	for _, refusal := range []*clients.MemberRefusedError{
+		{Status: http.StatusConflict, Code: "invitation_pending", Message: "This person was already invited and has not accepted yet."},
+		{Status: http.StatusConflict, Code: "member_inactive", Message: "This person's membership is suspended."},
+		{Status: http.StatusUnprocessableEntity, Code: "role_not_allowed", Message: "These roles cannot be assigned: owner."},
+	} {
+		f.members.err = refusal
+		rec := f.do(admin, http.MethodPost, "/ticketing/users", map[string]any{"email": "known@acme.co.ke"})
+		var got map[string]any
+		decode(t, rec, &got)
+		if rec.Code != refusal.Status || got["code"] != refusal.Code || got["error"] != refusal.Message {
+			t.Errorf("%s: %d %v", refusal.Code, rec.Code, got)
+		}
 	}
 }
 

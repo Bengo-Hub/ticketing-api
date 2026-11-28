@@ -11,13 +11,14 @@ This page lists every integration ticketing-api has in code today, the internal 
 | marketflow CRM | outbound and inbound | Contact upsert at channel ingest, `crm.activity.log_requested` events, the erasure link check | Built |
 | projects-api | inbound | Internal create for QA defects | Built |
 | hadia-api | inbound | Internal create and internal read for its support form | Built |
-| marketflow-ai (Vera) | inbound | Internal create from the `create_ticket` tool | Built |
+| marketflow-ai (Vera) | inbound | Internal create from the `create_ticket` tool, and from the widget's support routing (platform tickets on codevertex, tenant tickets after a plan check), 2026-11-28 | Built, not deployed |
 | subscriptions-api, auth-api | inbound | `tenant.purge` | Built |
 | notifications-api inbound WhatsApp | inbound | `notifications.whatsapp.tenant_inbound`, durable `ticketing-whatsapp-ingest` | Consumer built (sprint 11); the publisher is a notifications-api change |
 | email-provisioner (Stalwart support mailboxes) | inbound | `email.inbound.support`, durable `ticketing-email-ingest` | Consumer built (sprint 11); the JMAP reader and publisher are an email-provisioner change |
 | object storage (R2) | outbound | httpware/objectstore | Planned, sprint 9 |
 | shared reports module (`github.com/Bengo-Hub/reports` v0.2.0) | in process | PDF, CSV and Excel export of the analytics views ([analytics.md](analytics.md)) | Built (sprint 12) |
-| marketflow-ai (Vera) | outbound | `POST /api/v1/internal/triage` (classify) and `POST /api/v1/agent/run` (summary, suggested reply, KB suggestions, KB draft), X-API-Key and X-Tenant-ID | Built (sprint 13), not deployed |
+| marketflow-ai (Vera) | outbound | `POST /api/v1/internal/triage` (classify) and `POST /api/v1/agent/run` (summary, suggested reply, KB suggestions, KB draft), X-API-Key and X-Tenant-ID; `POST /api/v1/internal/credits/forecast` for each feature's credit price (2026-11-17) | Built (sprint 13), not deployed |
+| subscriptions-api plan | outbound | `GET /api/v1/tenants/{id}/subscription` through auth-client `EntitlementClient`, X-API-Key and X-Tenant-ID, for the plan gate and auth event provisioning | Built 2026-11-17, not deployed |
 | subscriptions-api AI credit wallet | outbound | `GET /api/v1/s2s/credits/ai_credits/check`, `POST /api/v1/s2s/credits/ai_credits/consume`, X-API-Key | Built (sprint 13), not deployed |
 
 ## Internal create: POST /api/v1/internal/tickets
@@ -61,6 +62,19 @@ Services raise tickets on a tenant's desk through this route. It takes no user t
 
 A created ticket goes through the same path as any other create: routing rule, SLA deadlines, per-tenant number, and `ticketing.ticket.created` in the same transaction.
 
+**Plan.** The internal create is not gated on the tenant's plan (owner decision 2026-11-17): projects QA, Vera and Convert to ticket raise tickets for a tenant whose plan lacks ticketing, as the email and WhatsApp intake does. Only the tenant's own staff writes in the console need the plan, see Plan gate below.
+
+## Plan gate
+
+Owner decision 2026-11-17, in `internal/platform/entitlement`, mounted on the protected `/{tenant}` routes after `RequireActiveSubscriptionForMutations`.
+
+- A staff write in the console (POST, PUT, PATCH or DELETE with a JWT or a tenant API key) needs a plan that includes the `ticketing` service. The token's `active_service_tags` decide; a token without service tags (a tenant API key) is checked against subscriptions-api through auth-client's `EntitlementClient` (60 second cache, open when subscriptions-api cannot be reached, a tenant with no subscription is a no).
+- A refusal is auth-client's `RequireServiceAccess` body, 403 `{"error": "This service is not included in your current plan.", "code": "service_not_subscribed", "upgrade": true, "service_tag": "ticketing"}`, which the UI shows as the upgrade toast.
+- Reads stay open, so a tenant whose plan lapsed or never had ticketing still sees its tickets. Collision presence (POST and DELETE `.../presence`) counts as a read.
+- codevertex (the platform owner) and every gating-exempt tenant (demo, service charge, `sub_exempt`) pass, as do service accounts.
+- Not gated: the internal create, the email and WhatsApp intake, and the public portal (customer creates, replies, access tokens and CSAT).
+- The auth event consumer uses the same `EntitlementClient`: it provisions nobody ahead of sign-in for a tenant whose plan lacks ticketing.
+
 ## Internal read: GET /api/v1/internal/tickets/{ticketNumber}
 
 Takes `X-API-Key` and `X-Tenant-ID`, and answers 401 and 400 on the same rules as the create. It returns what a calling service may show its own user: `id`, `ticket_number`, `status`, `priority`, `channel`, `subject`, `description`, `category`, `contact_hash`, `source`, `source_ref`, `created_at`, `updated_at` and the public comments (`author_type`, `content`, `created_at`). Internal notes and the requester's contact details never leave through it.
@@ -71,7 +85,15 @@ Takes `X-API-Key` and `X-Tenant-ID`, and answers 401 and 400 on the same rules a
 |---|---|---|---|---|
 | projects-api, a failed QA criterion | `internal/platform/ticketing/client.go` | `projects.qa` | `internal` | `{type: "qa_defect", id: <defect id>, parent: {type: "qa_session", id: <session id>}}`, so one QA session can raise several defects and each defect raises one ticket |
 | hadia-api support form | `internal/clients/ticketing/client.go`, called from `internal/modules/support/service.go` after its own email or phone code | `hadia-contact-form` | `web` | none, so each submission opens a ticket. It sends the requester fields and `contact_hash`, and reads tickets back through the internal read. |
-| marketflow-ai `create_ticket` tool | `internal/agent/tools/create_ticket.go` | `vera_ai` | `chat` | none. The tool maps the model's priority to a ticketing priority and reports the real `ticket_number`. |
+| marketflow-ai `create_ticket` tool | `internal/agent/tools/create_ticket.go` (through `internal/support/clients.go`) | `vera_ai` | `chat` | none. The tool maps the model's priority to a ticketing priority and reports the real `ticket_number`. Sent once, never retried. |
+| marketflow-ai widget support routing, platform ticket | `internal/support/router.go` `CreatePlatformTicket` | `vera_support` | `chat` | `{type: "vera_support_request", id: <request id>, parent: {type: "tenant", id: <business tenant id>}}`. `X-Tenant-ID` is the platform tenant (codevertex): a technical problem a visitor reported on a business's site goes to Codevertex technical support. Category `technical`. |
+| marketflow-ai widget support routing, tenant ticket | `internal/support/router.go` `CreateTenantTicket` | `vera_support` | `chat` | `{type: "vera_support_request", id: <request id>}` on the business's own desk. marketflow-ai calls it only after its own plan check (`ticketing` tag, auth-client `EntitlementClient`), since this route does not gate. Category `general`, or `technical` when the platform ticket could not be opened. |
+
+The two `vera_support` callers retry a 429, a 5xx or a network error up to three times with
+exponential backoff and jitter, safely, because the `source_ref` makes the create idempotent. A
+4xx is never retried. The visitor's email is verified before either call (auth-api
+`GET /api/v1/s2s/otp/validate`, the same trade the public tickets route makes), and the requester
+fields carry the verified email.
 
 ticketing-api deploys before its callers whenever this contract changes, and every caller switches in the same release.
 
@@ -81,7 +103,12 @@ ticketing-api deploys before its callers whenever this contract changes, and eve
 - **API key revocation.** ticketing subscribes to the `auth` broadcast `apikey.changed` and drops the key from every validator on the pod.
 - **Tenants.** Slugs and tenant details resolve through `internal/platform/tenantcache` (shared cache, then auth-api). The tenant's support contact is metadata `support`, read with `cache.ResolveSupportContact`.
 - **Public OTP.** The public support pages get a six-digit email code from auth-api's public OTP routes. ticketing trades the resulting `X-OTP-Token` with auth-api through `internal/clients/otp.go`, which sends the internal service key. This client uses plain `net/http`, not shared-service-client, because a retried call could replay a one-time code.
-- **User events.** `auth.user.created` and `auth.user.updated` arrive on a queue subscription. They create or refresh the tenant's ticketing user with the same role mapping as sign-in, and refresh an existing agent's email and name. `auth.user.deleted` is not consumed yet (integration review).
+- **User events.** `auth.user.created`, `auth.user.updated`, `auth.user.deleted` and `auth.user.deactivated` arrive on one core NATS queue group (`ticketing-auth-jit`), in `internal/modules/identity/auth_events.go`.
+  - Who is provisioned ahead of sign-in is decided by shared-events `UserRelevance{Service: "ticketing"}`: auth-api's `services` list on the event decides when present (`ticketing` or `*`), and without a list only an admin role counts. On top of that the person must map to a staff role (agent, supervisor or ticketing admin) and the tenant's plan must include ticketing (auth-client `EntitlementClient`). Created and updated events that pass get the ticketing user, its role and an agent profile; an update also refreshes the email and name of anyone ticketing already knows. A cashier given only POS no longer becomes a ticketing agent.
+  - An event whose `services` list leaves ticketing out (`UserRelevance.Revoked`) deactivates the person in that tenant.
+  - `auth.user.deleted` (payload `user_id`, `email`, `primary_tenant_id`, `tenant_ids`) deactivates the person in every tenant in `tenant_ids`, plus the primary tenant. `auth.user.deactivated` (payload `user_id`, `tenant_id`, `email`, `status`) is account wide, so it deactivates the person in every tenant ticketing holds them in.
+  - Deactivating sets the agent profile inactive (assignment lists drop them and their tickets stay for reassignment) and marks the ticketing user `sync_status` `deactivated`, shown as status `inactive`. Roles are kept. auth-api publishes no reactivation event, so the next sign-in, which auth-api allows only for an active account, marks the user synced again and reactivates a staff agent profile. Anyone skipped here is still provisioned on their first sign-in.
+- **Member add.** Adding a user from the ticketing team page calls `POST /api/v1/s2s/tenants/{tenant_id}/members` with `X-API-Key` (`internal/clients/members.go`). auth-api merges the roles sent into an existing membership's roles, so the add never takes a role away. A new account answers 201 and is recorded as a ticketing user at once. An existing account is invited: auth-api answers 202 with status `invited` and ticketing answers 202 `{status: "invited", auth_user_id, email, tenant_id, created: false, message}` without a ticketing user, which arrives with `auth.user.created` or the first sign-in. auth-api's 409 `invitation_pending` and `member_inactive` and 422 `role_not_allowed` reach the admin with the same status, `code` and message; anything else is a 500.
 
 ## notifications-api
 
@@ -97,7 +124,16 @@ Events only. Ticketing makes no direct call to notifications-api. notifications-
 | `ticketing.ticket.csat_requested` | Requester, the CSAT survey email `ticketing/ticket_csat_survey` (notifications-api `cmd/worker/ticketing_csat.go`): five score links (`csat_url` plus `&score=1..5`), threaded on the ticket's email thread, never WhatsApp; essential, so on by default and a tenant can turn it off. See below |
 | `ticketing.sla.first_response_breached`, `ticketing.sla.resolution_breached` | Assigned agent, else the tenant's support contact |
 
-Payloads are in [architecture.md](architecture.md). Mail goes out under the tenant's name with the tenant's support email as Reply-To. Platform tickets on the codevertex tenant use support@codevertexafrica.com. SMS is not sent yet.
+Payloads are in [architecture.md](architecture.md). Two of them carry fields only their email uses:
+
+| Event | Field | Meaning |
+|---|---|---|
+| `ticketing.ticket.resolved` | `resolution_summary` | The newest public agent reply as a plain text excerpt (at most 500 characters), empty when no agent replied publicly |
+| `ticketing.ticket.resolved` | `resolved_by` | The display name of the person who resolved the ticket; for a resolve by a service key or a worker, the author of that last reply. Empty when unknown |
+| `ticketing.ticket.escalated` | `team_name` | The name of the team the ticket is with after the escalation, empty without one |
+| `ticketing.ticket.escalated` | `reason` | Why the rule fired, for example "The resolution deadline passed 15 minutes ago." |
+
+Agent alerts link to the ticket in the console at `<ticketing service URL>/<tenant slug>/tickets/<ticket id>`. Mail goes out under the tenant's name with the tenant's support email as Reply-To. Platform tickets on the codevertex tenant use support@codevertexafrica.com. SMS is not sent yet.
 
 **CSAT survey (sprint 12).** Resolving a ticket whose requester has an email records `ticketing.ticket.csat_requested` in the same transaction as the resolve, right after `ticketing.ticket.resolved`, through the outbox like every ticket event. It carries every common ticket key (including the email threading keys) plus:
 
@@ -108,7 +144,7 @@ Payloads are in [architecture.md](architecture.md). Mail goes out under the tena
 | `survey_channel` | `email`. WhatsApp surveys are off by owner decision, so a ticket without a requester email gets no event |
 | `csat_url` | The survey link to put in the email: `CSAT_SURVEY_URL?tenant=<tenant id>&token=<token>` |
 | `csat_token` | The single-use token inside the link, in case the template builds its own link |
-| `csat_expires_at` | When the link stops working, RFC 3339 (`CSAT_TOKEN_TTL` after the resolve, default 7 days) |
+| `csat_expires_at` | When the link stops working, RFC 3339 (the tenant's `csat.link_valid_days` after the resolve, default 7 days; no event at all while the tenant's `csat.enabled` is off) |
 
 Example:
 
@@ -164,6 +200,9 @@ Sprint 13. ticketing-api calls marketflow-ai through shared-service-client (`int
 |---|---|---|---|
 | `POST /api/v1/internal/triage` | Classify a draft, auto-classify | `subject`, `description`, `tenant_id` | `category` (billing, technical, product, general), `priority`, `confidence`, `reasoning`, `requires_human_review`, `injected`. The neutral answer marketflow-ai gives when its model failed (confidence 0, no reasoning) counts as no answer and is not charged |
 | `POST /api/v1/agent/run` | Summary, suggested reply, KB suggestions, KB draft | `run_id` (the credit key), `tenant_id`, `system_prompt` (ticketing's instructions), `context` (the ticket data), `no_tools: true`, `max_iterations: 1`, `billable: false` | `status` (only `completed` is an answer), `answer`, `stopped_early`, `stop_reason`, `review_notes`, `tainted` |
+| `POST /api/v1/internal/credits/forecast` | The credit price of each AI feature (`internal/clients/prices.go`) | `tenant_id`, `output` (`ticketing_<feature>`) | `credits_each`. Nothing is spent. The price is kept for 5 minutes per feature; an error, an unknown output (400) or a price below 1 costs 1 credit and is logged, and the route is asked again after a minute. 3 second timeout |
+
+AI prices are platform configuration in marketflow-ai's output registry (its `internal/registry`, overridden by the platform owner through the marketflow platform provider setting `ai_registry/outputs`). The outputs ticketing reads are `ticketing_classify`, `ticketing_auto_classify`, `ticketing_summary`, `ticketing_reply`, `ticketing_kb_suggestions` and `ticketing_kb_draft`. Until they exist in the registry every ticketing AI call costs the logged fallback of 1 credit.
 
 `no_tools: true` asks for a plain completion with no tool (marketflow-ai `a4a6a07`); an empty `allowed_tools` would still mean the read-only knowledge tools, so ticketing never sends `allowed_tools`. `billable` stays false because ticketing pays for the call itself, once, from the wallet below. marketflow-ai fences the context as data and masks emails and phone numbers, and checks the answer for figures and commitments that are not in the instructions or the data (its `docs/guardrails.md`, layer 4); ticketing adds no screening of its own.
 
@@ -178,8 +217,8 @@ Sprint 13. `internal/clients/credits.go`, through shared-service-client with `X-
 
 | Route | When | Notes |
 |---|---|---|
-| `GET /api/v1/s2s/credits/ai_credits/check?tenant_id=&units=1` | Before every model call | Nothing is spent. `allowed: false` with `reason` (`insufficient_credits`, `no_subscription`, `service_not_activated`) becomes 402 `ai_credits_exhausted`. `exempt: true` (the platform owner only) means no spend follows |
-| `POST /api/v1/s2s/credits/ai_credits/consume` | After a usable answer | `{tenant_id, units: 1, key, description}`, with the key also sent as `Idempotency-Key` so the shared client may retry it. A repeated key answers `replayed: true` and charges nothing |
+| `GET /api/v1/s2s/credits/ai_credits/check?tenant_id=&units=<price>` | Before every model call, for the feature's registry price | Nothing is spent. `allowed: false` with `reason` (`insufficient_credits`, `no_subscription`, `service_not_activated`) becomes 402 `ai_credits_exhausted`. `exempt: true` (the platform owner only) means no spend follows |
+| `POST /api/v1/s2s/credits/ai_credits/consume` | After a usable answer | `{tenant_id, units: <price>, key, description}`, the same price the check used, with the key also sent as `Idempotency-Key` so the shared client may retry it. A repeated key answers `replayed: true` and charges nothing |
 
 The description is what the tenant sees on its credit history, for example "Ticketing AI: suggested reply on TKT-000042". subscriptions-api decides the exemption; ticketing keeps no exemption list.
 
@@ -228,14 +267,15 @@ The public support pages, the embeddable widget and the public help center call 
 | `GET /api/v1/{tenant}/public/tickets/{number}` | `X-Ticket-Access-Token` | | The slim public view |
 | `POST /api/v1/{tenant}/public/tickets/{number}/comments` | either | | The requester's reply |
 | `POST /api/v1/{tenant}/public/csat/check`, `/public/csat` | survey token | 20 an hour per IP | CSAT survey |
-| `GET /api/v1/{tenant}/kb/articles` | none | 120 a minute per tenant and IP | Public KB list |
-| `GET /api/v1/{tenant}/kb/articles/{slug}` | none | 120 a minute per tenant and IP | One article, counts a view unless `?count_view=false` |
-| `GET /api/v1/{tenant}/kb/categories` | none | 120 a minute per tenant and IP | Category counts |
-| `GET /api/v1/{tenant}/kb/suggestions?q=` | none | 60 a minute per tenant and IP | Deflection on the public form |
-| `POST /api/v1/{tenant}/kb/articles/{id}/vote` | none | 30 an hour per tenant and IP | Helpful or not helpful |
-| `POST /api/v1/{tenant}/kb/articles/{id}/view` | none | 60 a minute per tenant and IP | Counts one view, answers 204 |
+| `GET /api/v1/{tenant}/kb/articles` | none | `read_per_minute` (120) per tenant and IP | Public KB list |
+| `GET /api/v1/{tenant}/kb/articles/{slug}` | none | `read_per_minute` (120) per tenant and IP | One article, counts a view unless `?count_view=false` |
+| `GET /api/v1/{tenant}/kb/categories` | none | `read_per_minute` (120) per tenant and IP | Category counts |
+| `GET /api/v1/{tenant}/kb/suggestions?q=` | none | `suggest_per_minute` (60) per tenant and IP | Deflection on the public form |
+| `POST /api/v1/{tenant}/kb/articles/{id}/vote` | none | `vote_per_hour` (30) per tenant and IP | Helpful or not helpful |
+| `POST /api/v1/{tenant}/kb/articles/{id}/view` | none | `view_per_minute` (60) per tenant and IP | Counts one view, answers 204 |
+| `GET /api/v1/{tenant}/kb/config` | none | `read_per_minute` (120) per tenant and IP | `{article_cache_seconds}` for the help center page's server cache; `Cache-Control: public, max-age=60` |
 
-A limited request answers 429 with `Retry-After` in seconds.
+A limited request answers 429 with `Retry-After` in seconds. The KB limits are the platform help center settings (`help_center.limits`, defaults in brackets), changed by the platform owner with `GET` and `PUT /api/v1/{tenant}/platform/settings/help-center` and applied by every replica within 30 seconds (architecture.md, Settings). The CSAT limit is fixed.
 
 ### Client IP and the help center's server-side reads
 
@@ -286,7 +326,7 @@ Tickets carry `order_id`, `external_reference`, `crm_contact_id` and `crm_lead_i
 ## Security
 
 - Internal routes check `X-API-Key` with `httpware.ValidServiceKey` and require `X-Tenant-ID`.
-- Protected routes run the full auth chain, including the tenant guard that refuses a URL tenant other than the token's.
+- Protected routes run the full auth chain, including the plan gate on writes (see Plan gate) and the tenant guard that refuses a URL tenant other than the token's.
 - Public ticket routes need an OTP token or a ticket access token, and public creates are rate limited per IP and per verified email. The CSAT survey routes take only their single-use survey token, stored as a SHA-256 hash, and are rate limited per IP. The public KB routes take no credential, show only published public articles of the tenant in the path, and are rate limited per tenant and IP (see Public routes above). A forwarded visitor IP is trusted only with `VISITOR_IP_FORWARD_KEY` (see Client IP and the help center's server-side reads).
 - Secrets come from Kubernetes secrets as environment variables. Nothing in this repository holds a real key.
 

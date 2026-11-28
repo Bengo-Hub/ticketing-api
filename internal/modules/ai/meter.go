@@ -75,10 +75,11 @@ func (c paidCall) cacheKey() string { return c.TenantID.String() + ":" + c.Key }
 // metered runs fn, the model call, at most once per key and pays for it once:
 //
 //  1. a key already answered returns the kept answer, with no model call and no charge;
-//  2. the wallet is checked for one credit; a refusal is a CreditError and the model never runs,
-//     and an unreadable wallet is ErrCreditsUnknown (fail closed);
+//  2. the wallet is checked for the feature's price (the central registry price, pricing.go); a
+//     refusal is a CreditError and the model never runs, and an unreadable wallet is
+//     ErrCreditsUnknown (fail closed);
 //  3. fn runs; when it fails nothing is charged;
-//  4. one credit is spent under the key (an exempt tenant spends nothing). A replayed key is not
+//  4. the price is spent under the key (an exempt tenant spends nothing). A replayed key is not
 //     charged again; a spend refused in a race since the check withholds the answer.
 //
 // out must be a pointer; fn fills it, and on a repeat the kept answer is decoded into it.
@@ -88,7 +89,10 @@ func (s *Service) metered(ctx context.Context, c paidCall, out any, fn func(ctx 
 			return Credits{Replayed: true}, nil
 		}
 	}
-	check, err := s.wallet.Check(ctx, c.TenantID, creditsPerCall)
+	// The feature's price comes from the central registry (pricing.go), read before the check so
+	// the check and the spend use the same number.
+	units := s.prices.credits(ctx, c.TenantID, c.Feature)
+	check, err := s.wallet.Check(ctx, c.TenantID, units)
 	if err != nil {
 		s.log.Warn("ai credit check failed", zap.String("feature", string(c.Feature)), zap.Error(err))
 		return Credits{}, fmt.Errorf("%w: %v", ErrCreditsUnknown, err)
@@ -101,7 +105,7 @@ func (s *Service) metered(ctx context.Context, c paidCall, out any, fn func(ctx 
 	}
 	credits := Credits{Exempt: check.Exempt}
 	if !check.Exempt {
-		spent, err := s.wallet.Consume(ctx, c.TenantID, creditsPerCall, c.Key, c.Description)
+		spent, err := s.wallet.Consume(ctx, c.TenantID, units, c.Key, c.Description)
 		if err != nil {
 			s.log.Warn("ai credit spend failed, answer withheld", zap.String("feature", string(c.Feature)), zap.Error(err))
 			return Credits{}, fmt.Errorf("%w: %v", ErrCreditsUnknown, err)
@@ -111,7 +115,7 @@ func (s *Service) metered(ctx context.Context, c paidCall, out any, fn func(ctx 
 		}
 		credits.Exempt, credits.Replayed = spent.Exempt, spent.Replayed
 		if !spent.Exempt && !spent.Replayed {
-			credits.Charged = creditsPerCall
+			credits.Charged = units
 		}
 	}
 	if s.answers != nil {

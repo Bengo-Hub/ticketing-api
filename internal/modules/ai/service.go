@@ -38,11 +38,13 @@ type Service struct {
 	routing  tickets.RulesEvaluator
 	sse      tickets.SSEPublisher
 	answers  AnswerCache
+	prices   *prices
 	log      *zap.Logger
 	slots    chan struct{}
 }
 
-// Deps are the Service's collaborators. Routing, SSE and Answers are optional.
+// Deps are the Service's collaborators. Routing, SSE and Answers are optional. Prices is the
+// central AI price registry (marketflow-ai); without it every call costs the logged fallback.
 type Deps struct {
 	Model    Model
 	Wallet   Wallet
@@ -52,14 +54,16 @@ type Deps struct {
 	Routing  tickets.RulesEvaluator
 	SSE      tickets.SSEPublisher
 	Answers  AnswerCache
+	Prices   PriceSource
 }
 
 // NewService creates the AI service.
 func NewService(d Deps, log *zap.Logger) *Service {
+	l := log.Named("ai")
 	return &Service{
 		model: d.Model, wallet: d.Wallet, tickets: d.Tickets, kb: d.KB, settings: d.Settings,
-		routing: d.Routing, sse: d.SSE, answers: d.Answers,
-		log: log.Named("ai"), slots: make(chan struct{}, autoClassifySlots),
+		routing: d.Routing, sse: d.SSE, answers: d.Answers, prices: newPrices(d.Prices, l),
+		log: l, slots: make(chan struct{}, autoClassifySlots),
 	}
 }
 
@@ -424,7 +428,7 @@ func (s *Service) stillUncategorised(ctx context.Context, t tickets.Ticket) bool
 }
 
 // TicketCreated is the after-commit auto-classify (tickets.CreatedObserver). It runs only when the
-// tenant turned ai.auto_classify on, a slot is free and the wallet allows one credit. It fills the
+// tenant turned ai.auto_classify on, a slot is free and the wallet allows the feature's price. It fills the
 // category only when the ticket has none and marketflow-ai is confident (no review needed), and
 // tells the desk the suggestion over SSE. Every failure is logged and dropped: the ticket was
 // already saved.

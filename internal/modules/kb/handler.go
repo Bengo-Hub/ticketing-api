@@ -20,10 +20,11 @@ import (
 )
 
 type Handler struct {
-	service *Service
-	tenants TenantLookup
-	limiter rateLimiter
-	logger  *zap.Logger
+	service    *Service
+	tenants    TenantLookup
+	limiter    rateLimiter
+	helpCenter HelpCenterSource
+	logger     *zap.Logger
 }
 
 // rateLimiter enforces per-key request limits (shared-ratelimit's Limiter, as on the public
@@ -36,15 +37,66 @@ type rateLimiter interface {
 // applies.
 func (h *Handler) SetLimiter(l rateLimiter) { h.limiter = l }
 
-// Public route limits, per tenant and client IP, on top of the router's global per-IP limit.
-var (
-	publicReadLimit    = ratelimit.Options{Name: "public-kb-read", Limit: 120, Window: time.Minute}
-	publicSuggestLimit = ratelimit.Options{Name: "public-kb-suggest", Limit: 60, Window: time.Minute}
-	publicVoteLimit    = ratelimit.Options{Name: "public-kb-vote", Limit: 30, Window: time.Hour}
-	// One per page view from the visitor's browser; generous for a reader, tight for a counter
-	// inflater.
-	publicViewLimit = ratelimit.Options{Name: "public-kb-view", Limit: 60, Window: time.Minute}
+// HelpCenterConfig is the platform's help center settings as the public routes use them: the
+// per tenant and client IP limits, and how long ticketing-ui's server keeps an article. The
+// platform owner sets them (settings.HelpCenter, PUT /{tenant}/platform/settings/help-center).
+type HelpCenterConfig struct {
+	ArticleCacheSeconds int
+	// ReadPerMinute covers the article list, one article and the categories.
+	ReadPerMinute    int
+	SuggestPerMinute int
+	// ViewPerMinute is one per page view from the visitor's browser: generous for a reader, tight
+	// for a counter inflater.
+	ViewPerMinute int
+	VotePerHour   int
+}
+
+// HelpCenterSource reads the current help center settings. It never fails: it answers the last
+// good values or the defaults (settings.HelpCenter keeps a short in-process cache).
+type HelpCenterSource interface {
+	HelpCenterConfig(ctx context.Context) HelpCenterConfig
+}
+
+// SetHelpCenter wires the platform help center settings. Without it the public routes use
+// DefaultHelpCenterConfig.
+func (h *Handler) SetHelpCenter(s HelpCenterSource) { h.helpCenter = s }
+
+// DefaultHelpCenterConfig is what applies until the platform owner saves the settings.
+func DefaultHelpCenterConfig() HelpCenterConfig {
+	return HelpCenterConfig{ArticleCacheSeconds: 60, ReadPerMinute: 120, SuggestPerMinute: 60, ViewPerMinute: 60, VotePerHour: 30}
+}
+
+func (h *Handler) helpCenterConfig(ctx context.Context) HelpCenterConfig {
+	if h.helpCenter == nil {
+		return DefaultHelpCenterConfig()
+	}
+	return h.helpCenter.HelpCenterConfig(ctx)
+}
+
+// publicLimit names one public route limit, per tenant and client IP, on top of the router's
+// global per-IP limit. The number comes from the platform settings at request time.
+type publicLimit int
+
+const (
+	publicReadLimit publicLimit = iota
+	publicSuggestLimit
+	publicVoteLimit
+	publicViewLimit
 )
+
+// options is the limit's current value.
+func (l publicLimit) options(c HelpCenterConfig) ratelimit.Options {
+	switch l {
+	case publicSuggestLimit:
+		return ratelimit.Options{Name: "public-kb-suggest", Limit: c.SuggestPerMinute, Window: time.Minute}
+	case publicVoteLimit:
+		return ratelimit.Options{Name: "public-kb-vote", Limit: c.VotePerHour, Window: time.Hour}
+	case publicViewLimit:
+		return ratelimit.Options{Name: "public-kb-view", Limit: c.ViewPerMinute, Window: time.Minute}
+	default:
+		return ratelimit.Options{Name: "public-kb-read", Limit: c.ReadPerMinute, Window: time.Minute}
+	}
+}
 
 // TenantLookup resolves a tenant slug to auth-api's tenant (tenantcache.Resolver: Redis, then
 // auth-api). It is the shared tenantcache.Lookup, also used by the public tickets routes.
@@ -90,15 +142,39 @@ func (h *Handler) RegisterPublicRoutes(r chi.Router) {
 		kb.With(h.limit(publicViewLimit)).Post("/articles/{articleId}/view", h.RecordPublicArticleView)
 		kb.With(h.limit(publicReadLimit)).Get("/categories", h.ListPublicCategories)
 		kb.With(h.limit(publicSuggestLimit)).Get("/suggestions", h.SuggestPublicArticles)
+		kb.With(h.limit(publicReadLimit)).Get("/config", h.GetPublicConfig)
 	})
 }
 
-// limit refuses a request over opts for this tenant and client IP with 429 and Retry-After.
-func (h *Handler) limit(opts ratelimit.Options) func(http.Handler) http.Handler {
+// publicConfig is what ticketing-ui's server needs from the platform help center settings.
+type publicConfig struct {
+	// ArticleCacheSeconds is how long the help center page keeps an article on its server.
+	ArticleCacheSeconds int `json:"article_cache_seconds"`
+}
+
+// GetPublicConfig returns the help center settings the public pages use.
+// @Summary      Help center page settings
+// @Description  How long the help center keeps an article in its server cache. Set by the platform owner for every tenant; the tenant segment only routes the call.
+// @Tags         kb
+// @Produce      json
+// @Param        tenant path string true "Tenant slug"
+// @Success      200 {object} publicConfig
+// @Router       /{tenant}/kb/config [get]
+func (h *Handler) GetPublicConfig(w http.ResponseWriter, r *http.Request) {
+	c := h.helpCenterConfig(r.Context())
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	respondJSON(w, http.StatusOK, publicConfig{ArticleCacheSeconds: c.ArticleCacheSeconds})
+}
+
+// limit refuses a request over the named limit for this tenant and client IP with 429 and
+// Retry-After. The limit's number is read per request, so a saved platform setting applies within
+// the settings cache time.
+func (h *Handler) limit(l publicLimit) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if h.limiter != nil {
 				key := strings.ToLower(chi.URLParam(r, "tenant")) + ":" + ratelimit.ClientIP(r)
+				opts := l.options(h.helpCenterConfig(r.Context()))
 				if ok, retry := h.limiter.Allow(r.Context(), key, opts, 1); !ok {
 					if secs := int(math.Ceil(retry.Seconds())); secs > 0 {
 						w.Header().Set("Retry-After", strconv.Itoa(secs))

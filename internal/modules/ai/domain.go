@@ -31,9 +31,6 @@ const (
 	FeatureKBDraft       Feature = "kb_draft"
 )
 
-// creditsPerCall is the price of one AI call: one credit, whatever the feature.
-const creditsPerCall = 1
-
 var (
 	// ErrCreditsExhausted is a refusal by the wallet: no credit left, no AI subscription or the
 	// service not activated. The CreditError carries the wallet's reason.

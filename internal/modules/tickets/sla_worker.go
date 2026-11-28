@@ -51,20 +51,29 @@ func planEscalation(t *Ticket, r clock.EscalationRule) escalationPlan {
 	return p
 }
 
-// escalationNote is the internal note an escalation leaves on the ticket.
-func escalationNote(level int, r clock.EscalationRule, from *Ticket, p escalationPlan) string {
+// escalationReason is why a rule escalated a ticket, in words: "The first response deadline
+// passed." It is the escalated event's reason and the start of the internal note.
+func escalationReason(r clock.EscalationRule) string {
 	target := "resolution"
 	if r.Target == clock.TargetFirstResponse {
 		target = "first response"
 	}
-	var b strings.Builder
-	if r.Minutes == 0 {
-		fmt.Fprintf(&b, "Escalated to level %d: the %s deadline passed.", level, target)
-	} else if r.When == clock.WhenBeforeBreach {
-		fmt.Fprintf(&b, "Escalated to level %d: the %s deadline is %d minutes away.", level, target, r.Minutes)
-	} else {
-		fmt.Fprintf(&b, "Escalated to level %d: the %s deadline passed %d minutes ago.", level, target, r.Minutes)
+	switch {
+	case r.Minutes == 0:
+		return fmt.Sprintf("The %s deadline passed.", target)
+	case r.When == clock.WhenBeforeBreach:
+		return fmt.Sprintf("The %s deadline is %d minutes away.", target, r.Minutes)
+	default:
+		return fmt.Sprintf("The %s deadline passed %d minutes ago.", target, r.Minutes)
 	}
+}
+
+// escalationNote is the internal note an escalation leaves on the ticket.
+func escalationNote(level int, r clock.EscalationRule, from *Ticket, p escalationPlan) string {
+	reason := escalationReason(r)
+	var b strings.Builder
+	// "Escalated to level 2: the first response deadline passed."
+	fmt.Fprintf(&b, "Escalated to level %d: %s%s", level, strings.ToLower(reason[:1]), reason[1:])
 	if p.priority != nil {
 		fmt.Fprintf(&b, " Priority raised from %s to %s.", from.Priority, *p.priority)
 	}
@@ -155,7 +164,13 @@ func (s *Service) ApplyEscalation(ctx context.Context, e EscalationDue, now time
 		if err != nil {
 			return err
 		}
-		out.Ticket(EventTicketEscalated, TicketEscalatedPayload(before, after, agentEmail, teamEmails, e.Rule))
+		teamName := ""
+		if after.AssignedTeamID != nil {
+			if teamName, err = repo.TeamName(ctx, e.TenantID, *after.AssignedTeamID); err != nil {
+				return err
+			}
+		}
+		out.Ticket(EventTicketEscalated, TicketEscalatedPayload(before, after, agentEmail, teamEmails, teamName, e.Rule))
 		return nil
 	})
 	return changed, err
@@ -176,11 +191,14 @@ func SLABreachWarningPayload(t *Ticket, agentEmail string, teamEmails []string, 
 }
 
 // TicketEscalatedPayload is ticketing.ticket.escalated, with the priority and team before and
-// after. It carries no requester contact.
-func TicketEscalatedPayload(before, after *Ticket, agentEmail string, teamEmails []string, r clock.EscalationRule) map[string]any {
+// after, team_name (the name of the team the ticket is with now, empty without one) and reason
+// (why the rule fired, in words). It carries no requester contact.
+func TicketEscalatedPayload(before, after *Ticket, agentEmail string, teamEmails []string, teamName string, r clock.EscalationRule) map[string]any {
 	p := slaEventBase(after)
 	p["agent_email"] = agentEmail
 	p["team_emails"] = nonNilStrings(teamEmails)
+	p["team_name"] = teamName
+	p["reason"] = escalationReason(r)
 	p["escalation_level"] = after.EscalationLevel
 	p["escalated_at"] = ""
 	if after.EscalatedAt != nil {

@@ -8,7 +8,7 @@ ticketing-api offers five AI features to agents: classify a draft, summarize a t
 
 - **Models run in marketflow-ai (Vera).** ticketing-api builds the prompts from the tenant's own ticket and knowledge base data and never names a model; marketflow-ai's router picks the model from its provider settings.
 - **marketflow-ai's guardrails apply to every call.** It fences ticket text as data, masks emails and phone numbers before a model sees them, flags a ticket that carries an injection phrase (`injected`, confidence capped at 0.8, review always required), and checks every generated answer for figures and commitments that are not in the instructions or the ticket data (`review_notes`, advice only). ticketing-api adds no screening of its own; it sends the ticket as data and passes these outcomes through.
-- **Every call is paid from the tenant's prepaid AI credit wallet** in subscriptions-api. One call costs one credit. The wallet is checked before the model runs and spent once after a usable answer. An answer that failed costs nothing. There is no per-resolution metering.
+- **Every call is paid from the tenant's prepaid AI credit wallet** in subscriptions-api. A call costs its feature's price from marketflow-ai's output registry, the platform's one place for AI prices (output `ticketing_<feature>`, for example `ticketing_summary`), or 1 credit, logged, while that price cannot be read. The wallet is checked before the model runs and spent once after a usable answer. An answer that failed costs nothing. There is no per-resolution metering.
 - **Only the platform owner (codevertex) is exempt.** subscriptions-api decides it on every check and spend; ticketing-api has no exemption list of its own. The public demo tenant pays like any other tenant, so its public password cannot run AI for free.
 - **AI never blocks a ticket action.** These routes are separate calls the UI makes beside the ticket form or view. Ticket create and update never call AI. Auto-classify runs after the create has committed, on its own goroutine.
 
@@ -22,7 +22,7 @@ All routes are under the signed-in tenant, `POST /api/v1/{tenant}/ai/...`, with 
 
 | Field | Meaning |
 |---|---|
-| `charged` | Credits spent by this request: 1, or 0 for the platform owner and for a repeated key |
+| `charged` | Credits spent by this request: the feature's registry price (1 while it cannot be read), or 0 for the platform owner and for a repeated key |
 | `exempt` | true for the platform owner |
 | `replayed` | true when the request key was already answered or already paid |
 
@@ -195,7 +195,7 @@ It is stored in the tenant settings document under `ai.auto_classify`, so no mig
 When it is on, every new ticket, from any create path (signed in, public form, internal S2S, email and WhatsApp ingest), is classified after the create has committed:
 
 - It runs on its own goroutine with a 45 second limit; at most 4 run at once on a pod, and a create beyond that is not classified.
-- It spends one credit per ticket under a key made from the ticket id, so a ticket is never charged twice. A tenant at zero balance gets nothing and spends nothing; the ticket is already saved.
+- It spends the `ticketing_auto_classify` price per ticket under a key made from the ticket id, so a ticket is never charged twice. A tenant at zero balance gets nothing and spends nothing; the ticket is already saved.
 - It fills the ticket's category only when the ticket still has none, the ticket is not `injected`, and the classification needs no review (confidence 0.85 or more).
 - It publishes the SSE event `ticket.ai_classified` with `{"ticket_id": "...", "classification": <the classify response>}`, so an open desk can show the suggestion. Priority and team are only suggested there, never changed.
 

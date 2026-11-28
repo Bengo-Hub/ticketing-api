@@ -27,6 +27,11 @@ type Repository interface {
 	// ListUsers pages the tenant's ticketing users by email; search matches part of the email or
 	// name. It returns the page and the total.
 	ListUsers(ctx context.Context, tenantID uuid.UUID, search string, limit, offset int) ([]User, int, error)
+	// UserTenants lists the tenants holding a ticketing user for an auth-api user id.
+	UserTenants(ctx context.Context, authUserID uuid.UUID) ([]uuid.UUID, error)
+	// DeactivateUser marks the tenant's ticketing user deactivated (SyncStatusDeactivated). The
+	// next sign-in upsert marks it synced again.
+	DeactivateUser(ctx context.Context, tenantID, authUserID uuid.UUID) error
 
 	// HasAssignments reports whether the user holds or ever held a role in the tenant.
 	HasAssignments(ctx context.Context, tenantID, userID uuid.UUID) (bool, error)

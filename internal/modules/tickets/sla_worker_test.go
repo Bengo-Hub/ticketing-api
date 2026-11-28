@@ -103,6 +103,17 @@ func (r *slaRepo) TeamExists(_ context.Context, _ uuid.UUID, id uuid.UUID) (bool
 	return r.teams[id], nil
 }
 
+func (r *slaRepo) TeamName(_ context.Context, _ uuid.UUID, id uuid.UUID) (string, error) {
+	if r.teams[id] {
+		return "Tier 2", nil
+	}
+	return "", nil
+}
+
+func (r *slaRepo) ResolutionNote(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (ResolutionNote, error) {
+	return ResolutionNote{}, nil
+}
+
 func (r *slaRepo) Escalate(_ context.Context, _ uuid.UUID, id uuid.UUID, from int, p *TicketPriority, team *uuid.UUID, at time.Time) (bool, error) {
 	t := r.tickets[id]
 	if t.EscalationLevel != from {
@@ -264,6 +275,33 @@ func TestApplyEscalation(t *testing.T) {
 	}
 	p := repo.events[0].Data
 	if p["escalation_level"] != 1 || p["old_priority"] != "high" || p["priority"] != "urgent" || p["team_id"] != team.String() || p["old_team_id"] != "" {
+		t.Errorf("payload = %v", p)
+	}
+	// The email names the team and says why, in the same words as the internal note.
+	if p["team_name"] != "Tier 2" || p["reason"] != "The resolution deadline passed." {
+		t.Errorf("team_name %q, reason %q", p["team_name"], p["reason"])
+	}
+	if !strings.Contains(c.Content, "level 1: the resolution deadline passed.") {
+		t.Errorf("note = %q", c.Content)
+	}
+}
+
+func TestEscalationReason(t *testing.T) {
+	for _, tc := range []struct {
+		rule clock.EscalationRule
+		want string
+	}{
+		{clock.EscalationRule{Target: clock.TargetFirstResponse}, "The first response deadline passed."},
+		{clock.EscalationRule{Target: clock.TargetResolution, When: clock.WhenBeforeBreach, Minutes: 30}, "The resolution deadline is 30 minutes away."},
+		{clock.EscalationRule{Target: clock.TargetResolution, When: clock.WhenAfterBreach, Minutes: 15}, "The resolution deadline passed 15 minutes ago."},
+	} {
+		if got := escalationReason(tc.rule); got != tc.want {
+			t.Errorf("reason = %q, want %q", got, tc.want)
+		}
+	}
+	// A ticket with no team after the escalation carries an empty team_name.
+	tk := &Ticket{ID: uuid.New(), Priority: PriorityHigh}
+	if p := TicketEscalatedPayload(tk, tk, "a@shop.co.ke", nil, "", clock.EscalationRule{}); p["team_name"] != "" || p["reason"] == "" {
 		t.Errorf("payload = %v", p)
 	}
 }

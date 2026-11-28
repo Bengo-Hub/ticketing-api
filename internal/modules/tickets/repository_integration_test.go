@@ -558,3 +558,58 @@ func TestIntegrationTenantIsolation(t *testing.T) {
 		t.Errorf("owner's comment changed: %+v, %v", got, err)
 	}
 }
+
+// ResolutionNote reads the newest public agent reply (never an internal note, a customer comment
+// or a deleted reply) and names the resolver, else the reply's author.
+func TestIntegrationResolutionNote(t *testing.T) {
+	env := newITEnv(t)
+	ctx := context.Background()
+	tenant := uuid.New()
+	agentUser, resolver := uuid.New(), uuid.New()
+	tk := env.insert(t, tenant, nil)
+	for _, u := range []struct {
+		id   uuid.UUID
+		name string
+	}{{agentUser, "Wanjiru"}, {resolver, "Otieno"}} {
+		if err := env.db.Ent.Agent.Create().SetTenantID(tenant).SetUserID(u.id).SetEmail(u.name + "@shop.test").
+			SetDisplayName(u.name).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if note, err := env.repo.ResolutionNote(ctx, tenant, tk.ID, uuid.Nil); err != nil || note != (ResolutionNote{}) {
+		t.Fatalf("no replies = %+v, %v", note, err)
+	}
+
+	base := time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC)
+	add := func(i int, author uuid.UUID, at AuthorType, ct CommentType, content string) *TicketComment {
+		c := &TicketComment{ID: uuid.New(), TicketID: tk.ID, AuthorID: author, AuthorType: at, CommentType: ct, Content: content}
+		if err := env.repo.CreateComment(ctx, tenant, c); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.db.SQL.ExecContext(ctx, `UPDATE ticket_comments SET created_at = $1 WHERE id = $2`,
+			base.Add(time.Duration(i)*time.Minute), c.ID); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	add(1, agentUser, AuthorAgent, CommentPublic, "<p>We replaced the toner.</p>")
+	add(2, agentUser, AuthorAgent, CommentInternal, "internal: billed to warranty")
+	add(3, uuid.New(), AuthorCustomer, CommentPublic, "Thanks, it works")
+	deleted := add(4, agentUser, AuthorAgent, CommentPublic, "Withdrawn reply")
+	if err := env.repo.DeleteComment(ctx, tenant, deleted.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	note, err := env.repo.ResolutionNote(ctx, tenant, tk.ID, uuid.Nil)
+	if err != nil || note.Summary != "<p>We replaced the toner.</p>" || note.ResolvedBy != "Wanjiru" {
+		t.Fatalf("system resolve = %+v, %v", note, err)
+	}
+	if note, err = env.repo.ResolutionNote(ctx, tenant, tk.ID, resolver); err != nil || note.ResolvedBy != "Otieno" {
+		t.Fatalf("resolver = %+v, %v", note, err)
+	}
+	// Another tenant's ticket id reads nothing.
+	if note, err = env.repo.ResolutionNote(ctx, uuid.New(), tk.ID, uuid.Nil); err != nil || note != (ResolutionNote{}) {
+		t.Fatalf("other tenant = %+v, %v", note, err)
+	}
+}

@@ -28,6 +28,7 @@ import (
 	"github.com/bengobox/ticketing-service/internal/modules/sla"
 	"github.com/bengobox/ticketing-service/internal/modules/tickets"
 	"github.com/bengobox/ticketing-service/internal/platform/access"
+	"github.com/bengobox/ticketing-service/internal/platform/entitlement"
 	"github.com/bengobox/ticketing-service/internal/platform/sse"
 	"github.com/bengobox/ticketing-service/internal/platform/tenantcache"
 )
@@ -57,12 +58,15 @@ type Config struct {
 	TenantResolver   tenantcache.Lookup
 	// CRMLinks answers marketflow's "does ticketing still link this contact" check (X-API-Key).
 	CRMLinks *tickets.CRMLinksHandler
+	// Entitlements reads a tenant's plan when the caller's token carries no service tags.
+	Entitlements entitlement.Checker
 }
 
 // New constructs the chi router.
 //
 // The protected /{tenant} group runs the Trinity chain in order: global rate limit, RequireAuth
-// (JWT or API key), RequireActiveSubscriptionForMutations, the tenant guard, just-in-time user
+// (JWT or API key), RequireActiveSubscriptionForMutations, the ticketing plan gate on writes, the
+// tenant guard, just-in-time user
 // provisioning with access resolution, OutletContext, then each route's RequirePermission.
 func New(cfg Config) http.Handler {
 	r := chi.NewRouter()
@@ -118,6 +122,8 @@ func New(cfg Config) http.Handler {
 			tenant.Group(func(p chi.Router) {
 				p.Use(cfg.AuthMiddleware.RequireAuth)
 				p.Use(authclient.RequireActiveSubscriptionForMutations())
+				// Staff writes need ticketing in the plan; reads stay open (entitlement package).
+				p.Use(entitlement.RequireForWrites(cfg.Entitlements))
 				p.Use(httpware.TenantV2(httpware.TenantConfig{
 					ClaimsExtractor: claimsTenant,
 					URLParamFunc:    chi.URLParam,

@@ -1,6 +1,7 @@
 package rbac
 
 import (
+	"errors"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/bengobox/ticketing-service/internal/clients"
 	"github.com/bengobox/ticketing-service/internal/platform/access"
 )
 
@@ -24,7 +26,9 @@ type CreateUserRequest struct {
 
 // CreateUser adds a person through auth-api's S2S member add (which finds or creates the SSO
 // account by email) and records them as a ticketing user. Ticketing stores no password and never
-// creates an account itself.
+// creates an account itself. A new account answers 201. An existing account is invited and
+// answers 202 with status "invited" and no ticketing user yet. auth-api's refusals pass through
+// with their reason: 409 invitation_pending or member_inactive, 422 role_not_allowed.
 func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.caller(w, r)
 	if !ok || !requireAdminTier(w, c, "only an admin of this organisation can add users") {
@@ -58,13 +62,34 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "failed to sync user")
 		return
 	}
-	authUserID, err := h.members.AddMember(r.Context(), c.tenant, email, roles)
-	if err != nil {
+	added, err := h.members.AddMember(r.Context(), c.tenant, email, roles)
+	var refused *clients.MemberRefusedError
+	switch {
+	case errors.As(err, &refused):
+		// auth-api's own reason (an invitation not yet accepted, a suspended membership, a role
+		// this tenant may not grant), with its status, so the admin sees what to do.
+		access.WriteJSON(w, refused.Status, map[string]string{"error": refused.Message, "code": refused.Code})
+		return
+	case err != nil:
 		h.log.Error("failed to add member in auth-api", zap.Error(err))
 		respondError(w, http.StatusInternalServerError, "failed to sync user")
 		return
+	case added.Invited:
+		// An existing account joins only once its owner accepts the emailed invitation; they are
+		// recorded here when auth-api reports them as a member (auth.user.created or sign-in).
+		h.audit(r, c, "invite", "user", added.UserID.String(), map[string]any{"email": email})
+		access.WriteJSON(w, http.StatusAccepted, map[string]any{
+			// No ticketing user exists yet, so the only id is auth-api's.
+			"auth_user_id": added.UserID,
+			"email":        email,
+			"tenant_id":    c.tenant,
+			"status":       "invited",
+			"created":      false,
+			"message":      added.Message,
+		})
+		return
 	}
-	user, err := h.svc.AddMember(r.Context(), c.tenant, authUserID, email)
+	user, err := h.svc.AddMember(r.Context(), c.tenant, added.UserID, email)
 	if err != nil {
 		h.log.Error("failed to record ticketing user", zap.Error(err))
 		respondError(w, http.StatusInternalServerError, "failed to sync user")
