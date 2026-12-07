@@ -1,0 +1,14 @@
+{
+  "slug": "find-your-registries",
+  "title": "Find a registry when you have many",
+  "excerpt": "Search by name and filter by status, occasion and event date on My registries.",
+  "category": "Your registry",
+  "tags": [
+    "search",
+    "filter",
+    "many registries",
+    "find",
+    "dashboard"
+  ],
+  "content_html": "\u003cp\u003e\u003cstrong\u003eMy registries\u003c/strong\u003e lists your registries newest first, 20 at a time. Tap \u003cstrong\u003eShow more\u003c/strong\u003e to load older ones.\u003c/p\u003e\u003cp\u003eOnce you have more than a few, a filter bar appears above the list:\u003c/p\u003e\u003cul\u003e\u003cli\u003e\u003cstrong\u003eRegistry name:\u003c/strong\u003e part of the name, in any case.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eStatus:\u003c/strong\u003e draft, published, closed or cancelled.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eOccasion:\u003c/strong\u003e wedding, birthday and the rest.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eEvent between:\u003c/strong\u003e two dates, both included.\u003c/li\u003e\u003c/ul\u003e\u003cp\u003eTap \u003cstrong\u003eApply filters\u003c/strong\u003e. The filters stay in the page address, so you can bookmark a view. Tap \u003cstrong\u003eClear filters\u003c/strong\u003e to see everything again.\u003c/p\u003e"
+}

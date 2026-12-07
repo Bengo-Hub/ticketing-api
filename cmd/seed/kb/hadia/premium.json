@@ -1,0 +1,13 @@
+{
+  "slug": "premium",
+  "title": "What Premium adds",
+  "excerpt": "A one-time payment for one registry: your own link, a printable list and quicker payouts.",
+  "category": "Money",
+  "tags": [
+    "premium",
+    "custom link",
+    "print",
+    "upgrade"
+  ],
+  "content_html": "\u003cp\u003ePremium is one payment for one registry. It never renews.\u003c/p\u003e\u003cul\u003e\u003cli\u003e\u003cstrong\u003eYour own link:\u003c/strong\u003e your words after hadiafrica.com/r/ instead of a code.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eA printable list:\u003c/strong\u003e your gifts as a PDF or spreadsheet, to print or share at the event.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eQuicker payouts.\u003c/strong\u003e\u003c/li\u003e\u003c/ul\u003e\u003ch2\u003eBuy Premium\u003c/h2\u003e\u003cp\u003eOpen the registry and choose \u003cstrong\u003ePremium\u003c/strong\u003e. Check the price, then pay with M-Pesa. Premium turns on as soon as the payment reaches us, and the page updates by itself. If a payment fails, nothing changes and you can try again.\u003c/p\u003e\u003cp\u003ePremium can be bought for a draft or live registry. Only the owner can buy it.\u003c/p\u003e"
+}

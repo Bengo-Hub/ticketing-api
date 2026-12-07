@@ -1,0 +1,15 @@
+{
+  "slug": "reserve-a-gift",
+  "title": "Reserve a gift as a guest",
+  "excerpt": "Reserve a gift so nobody else buys it, then buy it yourself and mark it bought.",
+  "category": "For guests",
+  "tags": [
+    "guest",
+    "reserve",
+    "buy",
+    "mark bought",
+    "extend",
+    "cancel reservation"
+  ],
+  "content_html": "\u003ch2\u003eReserve\u003c/h2\u003e\u003cp\u003eOpen the registry link from the host, pick a gift and tap \u003cstrong\u003eReserve\u003c/strong\u003e. Enter your name, and your phone if you want reminders. The gift is held for you until a date shown on screen, so nobody else buys it. You get a private link to manage your reservation. Keep it.\u003c/p\u003e\u003cp\u003eIf someone reserves the last one just before you, Hadia offers you a money gift towards it instead.\u003c/p\u003e\u003ch2\u003eBuy it and mark it bought\u003c/h2\u003e\u003cp\u003eBuy the gift from any shop, then open your link and tap \u003cstrong\u003eMark as bought\u003c/strong\u003e. The host sees it in their gift log.\u003c/p\u003e\u003ch2\u003eNeed more time, or changed your mind\u003c/h2\u003e\u003cul\u003e\u003cli\u003e\u003cstrong\u003eAsk for more time:\u003c/strong\u003e you can extend once, never past the event day.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eLet it go:\u003c/strong\u003e cancel the reservation from your link and the gift opens for other guests.\u003c/li\u003e\u003c/ul\u003e\u003cp\u003eWith a phone number added, Hadia reminds you two days before the hold ends and on the last day.\u003c/p\u003e"
+}

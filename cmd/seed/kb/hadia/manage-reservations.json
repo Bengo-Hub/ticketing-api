@@ -1,0 +1,15 @@
+{
+  "slug": "manage-reservations",
+  "title": "Release, give away or move a reserved gift",
+  "excerpt": "A guest changed their mind? Release the gift, give it to another guest or move it to a different gift from your gift log.",
+  "category": "Gifts and guests",
+  "tags": [
+    "reservation",
+    "release",
+    "cancel",
+    "reassign",
+    "move",
+    "guest called"
+  ],
+  "content_html": "\u003cp\u003eWhen a guest reserves a gift, nobody else can reserve it while it is held. If plans change, for example a guest calls to say they will not buy it after all, you can sort it out yourself.\u003c/p\u003e\u003ch2\u003eFind the reservation\u003c/h2\u003e\u003cp\u003eOpen the registry, choose \u003cstrong\u003eGift log\u003c/strong\u003e, then the \u003cstrong\u003eReserved\u003c/strong\u003e tab. Each row shows the guest\u0026#39;s name, the gift, how many and until when it is held. The phone number is hidden. The eye button shows it to you and your co-owners only.\u003c/p\u003e\u003ch2\u003eWhat you can do\u003c/h2\u003e\u003cul\u003e\u003cli\u003e\u003cstrong\u003eRelease:\u003c/strong\u003e the gift becomes open again for any guest.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eGive to someone else:\u003c/strong\u003e enter the new guest\u0026#39;s name and phone or email. The new guest gets their own link, and the first guest is told the reservation ended.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eMove to another gift:\u003c/strong\u003e the same guest keeps the reservation on a different open gift.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eMark as bought:\u003c/strong\u003e when the guest tells you they bought it.\u003c/li\u003e\u003c/ul\u003e\u003cp\u003eEach action asks you to confirm first. The guests are told by WhatsApp, SMS or email, whichever is switched on.\u003c/p\u003e\u003ch2\u003eReservations that end by themselves\u003c/h2\u003e\u003cp\u003eA reservation is held for a set number of days, never past the event day. The guest gets a reminder two days before it ends and can extend it once. If nobody marks it bought, it ends and the gift is open again.\u003c/p\u003e"
+}

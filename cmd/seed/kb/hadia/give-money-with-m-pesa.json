@@ -1,0 +1,16 @@
+{
+  "slug": "give-money-with-m-pesa",
+  "title": "Give money with M-Pesa",
+  "excerpt": "Choose a gift or fund, pick an amount, see the exact total and pay on the M-Pesa prompt.",
+  "category": "For guests",
+  "tags": [
+    "guest",
+    "give",
+    "money",
+    "m-pesa",
+    "contribute",
+    "fee",
+    "paybill"
+  ],
+  "content_html": "\u003ch2\u003eGive\u003c/h2\u003e\u003col\u003e\u003cli\u003eOpen the registry and choose a gift or cash fund.\u003c/li\u003e\u003cli\u003ePick or type an amount.\u003c/li\u003e\u003cli\u003eCheck the total: your gift, the handling fee and the exact amount you pay.\u003c/li\u003e\u003cli\u003eEnter your M-Pesa number and tap \u003cstrong\u003ePay\u003c/strong\u003e.\u003c/li\u003e\u003cli\u003eEnter your PIN on the M-Pesa prompt on your phone. Only there.\u003c/li\u003e\u003c/ol\u003e\u003cp\u003eYou get a receipt by WhatsApp or SMS, and the host is told about your gift. Add a message if you like; only the host sees it.\u003c/p\u003e\u003ch2\u003eIf the prompt does not come\u003c/h2\u003e\u003cp\u003eThe page shows a paybill number and account to pay instead. Use exactly what it shows.\u003c/p\u003e\u003ch2\u003eWho sees what\u003c/h2\u003e\u003cp\u003eOther guests never see your name, amount or message. A fund shows only how many people gave.\u003c/p\u003e\u003cp\u003eNever send money to a personal number because someone asked you to. See \u003ca href=\"/help/recognise-real-hadia-messages\"\u003eHow to recognise a real Hadia message\u003c/a\u003e.\u003c/p\u003e"
+}

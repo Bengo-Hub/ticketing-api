@@ -1,0 +1,14 @@
+{
+  "slug": "payouts",
+  "title": "Get your money: payouts",
+  "excerpt": "Request a full or partial payout to your M-Pesa number from KES 500, and see why any money is held.",
+  "category": "Money",
+  "tags": [
+    "payout",
+    "withdraw",
+    "m-pesa",
+    "hold",
+    "commission"
+  ],
+  "content_html": "\u003ch2\u003eRequest a payout\u003c/h2\u003e\u003cp\u003eOpen the registry and choose \u003cstrong\u003ePayouts\u003c/strong\u003e. You see the balance available now, anything held and why. Request all of it or part of it, from KES 500. Before you confirm, Hadia shows the gross amount, the commission and what reaches you.\u003c/p\u003e\u003ch2\u003eWhy money can be held\u003c/h2\u003e\u003cul\u003e\u003cli\u003e\u003cstrong\u003eA new payout number\u003c/strong\u003e waits 48 hours before its first payout. This protects you if someone changes your number.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eCard gifts\u003c/strong\u003e are held for 14 days in case a card payment is disputed.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eA name check:\u003c/strong\u003e if the name M-Pesa holds for your number differs from your account, our team reviews it first.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eA pause by Hadia:\u003c/strong\u003e gifts still arrive while payouts are paused.\u003c/li\u003e\u003c/ul\u003e\u003ch2\u003eWho pays Hadia\u0026#39;s commission\u003c/h2\u003e\u003cp\u003eChoose on the Payouts page:\u003c/p\u003e\u003cul\u003e\u003cli\u003e\u003cstrong\u003eGuests pay it:\u003c/strong\u003e the commission is added to each guest\u0026#39;s handling fee, so every gift reaches you in full.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eIt comes out of my payouts:\u003c/strong\u003e guests pay only the handling fee and Hadia takes its commission when you withdraw.\u003c/li\u003e\u003c/ul\u003e\u003cp\u003eA change applies from the next gift.\u003c/p\u003e\u003ch2\u003eAutomatic payouts\u003c/h2\u003e\u003cp\u003eRegistries close 30 days after the event, and what is left pays out to your number automatically.\u003c/p\u003e"
+}

@@ -1,0 +1,14 @@
+{
+  "slug": "gift-log-and-thank-yous",
+  "title": "Your gift log and thanking guests",
+  "excerpt": "See every gift, reservation and money gift in one place, mark what arrived and send thank-yous on WhatsApp.",
+  "category": "Gifts and guests",
+  "tags": [
+    "gift log",
+    "thank you",
+    "received",
+    "statement",
+    "money gifts"
+  ],
+  "content_html": "\u003cp\u003eOpen the registry and choose \u003cstrong\u003eGift log\u003c/strong\u003e. It has tabs:\u003c/p\u003e\u003cul\u003e\u003cli\u003e\u003cstrong\u003eListed:\u003c/strong\u003e every gift with its state: open, reserved, bought or fund.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eReserved:\u003c/strong\u003e gifts guests are holding (see \u003ca href=\"/help/manage-reservations\"\u003eRelease, give away or move a reserved gift\u003c/a\u003e).\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eBought:\u003c/strong\u003e gifts guests say they bought. Tap \u003cstrong\u003eConfirm received\u003c/strong\u003e when it reaches you.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eMoney gifts:\u003c/strong\u003e every contribution with the guest\u0026#39;s name and message. Filter by status, how they paid, amount or date.\u003c/li\u003e\u003cli\u003e\u003cstrong\u003eEnded:\u003c/strong\u003e reservations that were released, moved or ran out.\u003c/li\u003e\u003c/ul\u003e\u003ch2\u003eThank a guest\u003c/h2\u003e\u003cp\u003eOn a money gift, tap \u003cstrong\u003eThank\u003c/strong\u003e. Hadia marks it thanked and opens a ready WhatsApp message you can edit and send. Changed your mind? Tap undo.\u003c/p\u003e\u003cp\u003eA week after your event, Hadia sends you one reminder if some guests are not thanked yet. Switch it off in your account settings if you prefer.\u003c/p\u003e\u003ch2\u003eDownload a statement\u003c/h2\u003e\u003cp\u003eThe statement lists contributions, fees, payouts and refunds in one document, for your records.\u003c/p\u003e"
+}

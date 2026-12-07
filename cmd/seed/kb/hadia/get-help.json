@@ -1,0 +1,15 @@
+{
+  "slug": "get-help",
+  "title": "Get help from the Hadia team",
+  "excerpt": "Search the help centre, chat with the assistant, or send us a message and follow your ticket.",
+  "category": "Account",
+  "tags": [
+    "help",
+    "support",
+    "contact",
+    "ticket",
+    "problem",
+    "report"
+  ],
+  "content_html": "\u003ch2\u003eAsk the assistant\u003c/h2\u003e\u003cp\u003eThe chat button on hadiafrica.com answers most questions straight away and links to the right help article.\u003c/p\u003e\u003ch2\u003eSend us a message\u003c/h2\u003e\u003cp\u003eOn the Help page, choose \u003cstrong\u003eContact us\u003c/strong\u003e. Enter your phone or email and the code we send, then describe the problem. You get a ticket number to follow the answer.\u003c/p\u003e\u003cp\u003eInclude the registry name or link, and a screenshot if something looks wrong.\u003c/p\u003e\u003ch2\u003eCall or WhatsApp us\u003c/h2\u003e\u003cp\u003eThe phone and WhatsApp buttons in the chat header and the footer reach our team directly.\u003c/p\u003e\u003ch2\u003eSomething looks like a scam\u003c/h2\u003e\u003cp\u003eDo not pay. Tell us with the link or a screenshot, and tell the host too. See \u003ca href=\"/help/recognise-real-hadia-messages\"\u003eHow to recognise a real Hadia message\u003c/a\u003e.\u003c/p\u003e"
+}

@@ -1,0 +1,13 @@
+{
+  "slug": "payout-number",
+  "title": "Add or change your payout number",
+  "excerpt": "Your money goes to one verified M-Pesa number. Here is how to add or change it safely.",
+  "category": "Money",
+  "tags": [
+    "payout number",
+    "m-pesa",
+    "change number",
+    "verify"
+  ],
+  "content_html": "\u003cp\u003ePayouts go to the M-Pesa number you verify. Open \u003cstrong\u003eAccount\u003c/strong\u003e, then \u003cstrong\u003ePayout number\u003c/strong\u003e.\u003c/p\u003e\u003ch2\u003eAdd or change it\u003c/h2\u003e\u003col\u003e\u003cli\u003eEnter the M-Pesa number.\u003c/li\u003e\u003cli\u003eEnter the code Hadia sends to that number.\u003c/li\u003e\u003cli\u003eHadia checks the name M-Pesa holds for it.\u003c/li\u003e\u003c/ol\u003e\u003cp\u003eThe first payout to a new number waits 48 hours. If someone gets into your account and changes the number, that gives you time to notice and tell us.\u003c/p\u003e\u003ch2\u003eIf the name does not match\u003c/h2\u003e\u003cp\u003eWhen the M-Pesa name differs from the name on your account, payouts wait until our team reviews it. Get help from the Help page if you need it sooner.\u003c/p\u003e\u003cp\u003eOnly the registry owner can change the payout number. Co-owners cannot.\u003c/p\u003e"
+}

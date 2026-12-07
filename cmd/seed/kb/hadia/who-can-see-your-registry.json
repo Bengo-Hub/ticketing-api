@@ -1,0 +1,14 @@
+{
+  "slug": "who-can-see-your-registry",
+  "title": "Choose who can see your registry",
+  "excerpt": "Public, anyone with the link, link and passcode, or only you. Changes apply at once.",
+  "category": "Your registry",
+  "tags": [
+    "visibility",
+    "privacy",
+    "passcode",
+    "public",
+    "private"
+  ],
+  "content_html": "\u003cp\u003eOpen the registry and choose \u003cstrong\u003eWho can see it\u003c/strong\u003e.\u003c/p\u003e\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003eSetting\u003c/th\u003e\u003cth\u003eWho can open it\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003ePublic\u003c/td\u003e\u003ctd\u003eAnyone, and search engines can list it\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003eAnyone with the link\u003c/td\u003e\u003ctd\u003eOnly people you send the link to. Search engines do not list it\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003eLink and passcode\u003c/td\u003e\u003ctd\u003eGuests need the link and a passcode you share with them\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003eOnly me\u003c/td\u003e\u003ctd\u003eNobody else, even with the link\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\u003cp\u003eA passcode is 6 to 32 letters or numbers with no spaces. Share it together with the link.\u003c/p\u003e\u003ch2\u003eA registry about a child\u003c/h2\u003e\u003cp\u003eBaby showers and birthdays often hold a child\u0026#39;s name, photo or birth details. Tick \u003cstrong\u003eThis registry holds information about a child\u003c/strong\u003e if yours does. It then cannot be public, and photos stay off the guest page.\u003c/p\u003e"
+}

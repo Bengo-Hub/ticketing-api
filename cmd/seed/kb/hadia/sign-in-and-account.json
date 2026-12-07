@@ -1,0 +1,16 @@
+{
+  "slug": "sign-in-and-account",
+  "title": "Sign in and your account",
+  "excerpt": "Hadia signs you in with your phone and a code. Here is what to do when the code does not come or you changed numbers.",
+  "category": "Account",
+  "tags": [
+    "sign in",
+    "login",
+    "code",
+    "otp",
+    "cannot access",
+    "account",
+    "delete"
+  ],
+  "content_html": "\u003ch2\u003eSigning in\u003c/h2\u003e\u003cp\u003eEnter your mobile number and the six digit code Hadia sends on WhatsApp or SMS. Hadia never asks for your M-Pesa PIN.\u003c/p\u003e\u003ch2\u003eThe code does not arrive\u003c/h2\u003e\u003cul\u003e\u003cli\u003eCheck that the number is right.\u003c/li\u003e\u003cli\u003eWait a minute, then ask for a new code. Only the newest code works.\u003c/li\u003e\u003cli\u003eCheck WhatsApp first, then SMS.\u003c/li\u003e\u003c/ul\u003e\u003ch2\u003eYou changed your phone number\u003c/h2\u003e\u003cp\u003eYour registries belong to the account of the number you signed up with. If you no longer have that number, get help from the Help page and our team will check who you are before moving anything.\u003c/p\u003e\u003ch2\u003eYour data\u003c/h2\u003e\u003cp\u003eFrom \u003cstrong\u003eAccount\u003c/strong\u003e, \u003cstrong\u003ePrivacy\u003c/strong\u003e you can ask for a file of your data, or ask us to delete your account.\u003c/p\u003e\u003cp\u003eA deletion removes your personal details for good. Financial records stay without your name, because the law requires them. Open registries, money still held or a payout in progress must be settled first, and our team tells you the outcome.\u003c/p\u003e"
+}

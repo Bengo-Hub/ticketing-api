@@ -1,0 +1,14 @@
+{
+  "slug": "add-gifts-and-funds",
+  "title": "Add gifts and cash funds",
+  "excerpt": "List the things you want, from a shop link or by hand, and add cash funds with an optional target.",
+  "category": "Your registry",
+  "tags": [
+    "gifts",
+    "items",
+    "cash fund",
+    "link",
+    "add"
+  ],
+  "content_html": "\u003ch2\u003eAdd a gift by hand\u003c/h2\u003e\u003cp\u003eOpen your registry, go to \u003cstrong\u003eGifts and funds\u003c/strong\u003e and choose \u003cstrong\u003eAdd a gift\u003c/strong\u003e. Enter the name, the price, how many you want and a photo if you have one. Guests see the price as a guide.\u003c/p\u003e\u003ch2\u003eAdd a gift from a shop link\u003c/h2\u003e\u003cp\u003ePaste the product link from a shop. Hadia fills in what it can read from the page: the name, picture and price. Check every field before you save, since shops do not always show the right details. Hadia checks linked gifts every week and shows a note on a gift when the shop\u0026#39;s price changed. Guests still see your price.\u003c/p\u003e\u003ch2\u003eAdd a cash fund\u003c/h2\u003e\u003cp\u003eA cash fund collects money towards something bigger, such as a honeymoon or school fees. Set a target if you want guests to see progress. Guests see how many people gave, never names or amounts.\u003c/p\u003e\u003ch2\u003eReorder, hide or archive\u003c/h2\u003e\u003cul\u003e\u003cli\u003eDrag gifts into the order you want guests to see.\u003c/li\u003e\u003cli\u003eHide a gift to take it off the guest page for now.\u003c/li\u003e\u003cli\u003eArchive a gift you no longer want. A gift that already has reservations or money can be archived but never deleted, so your gift log stays complete.\u003c/li\u003e\u003c/ul\u003e"
+}
